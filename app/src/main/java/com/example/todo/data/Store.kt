@@ -42,15 +42,27 @@ object Store {
         if (file != null) return
         file = File(context.filesDir, "todo_data.json")
         load()
-        if (categories.isEmpty()) {
-            ensureDefaultCategories()
-            save()
-        }
+        if (ensureDefaultCategories() || migratedOnLoad) save()
     }
 
-    private fun ensureDefaultCategories() {
-        if (categories.isNotEmpty()) return
-        Period.entries.forEachIndexed { i, p -> categories.add(TaskCategory(newId(), p.label, p, i)) }
+    /** 불러오면서 기본 카테고리를 지정·추가해 다시 저장해야 하는가 */
+    private var migratedOnLoad = false
+
+    /**
+     * 기본 카테고리(매일~매년)가 항상 하나씩 있도록 한다.
+     * 예전 데이터는 이름·주기가 기본값 그대로인 카테고리를 기본으로 지정하고, 없으면 새로 만든다.
+     * @return 바뀐 게 있으면 true
+     */
+    private fun ensureDefaultCategories(): Boolean {
+        var changed = false
+        Period.entries.forEach { p ->
+            if (categories.any { it.builtin && it.period == p }) return@forEach
+            val i = categories.indexOfFirst { !it.builtin && it.period == p && it.custom == null && it.name == p.label }
+            if (i >= 0) categories[i] = categories[i].copy(builtin = true)
+            else categories.add(TaskCategory(newId(), p.label, p, p.ordinal, builtin = true))
+            changed = true
+        }
+        return changed
     }
 
     private fun newId(): Long {
@@ -283,11 +295,12 @@ object Store {
     val customCategories: List<TaskCategory> get() = categories.filter { it.isCustom }
 
     fun saveCategory(c: TaskCategory) {
-        val cat = if (c.id == 0L) c.copy(id = newId()) else c
+        val cat = if (c.id == 0L) c.copy(id = newId(), builtin = false) else c
         val idx = categories.indexOfFirst { it.id == cat.id }
         if (idx >= 0) {
             val old = categories[idx]
-            categories[idx] = cat
+            if (old.builtin) return // 기본 카테고리는 수정 불가 (숨기기는 toggleCategoryHidden)
+            categories[idx] = cat.copy(builtin = false, hidden = old.hidden)
             if (old.cycle != cat.cycle) {
                 // 주기가 바뀌면 기존 할 일을 새 주기의 기간에 맞춰 정렬
                 val p = cat.cycle
@@ -312,11 +325,22 @@ object Store {
     }
 
     fun deleteCategory(id: Long) {
+        if (category(id)?.builtin == true) return
         categories.removeAll { it.id == id }
         tasks.removeAll { it.categoryId == id }
         goals.indices.forEach { i -> if (goals[i].categoryId == id) goals[i] = goals[i].copy(categoryId = 0L) }
         save()
     }
+
+    fun toggleCategoryHidden(id: Long) {
+        val i = categories.indexOfFirst { it.id == id }
+        if (i < 0) return
+        categories[i] = categories[i].copy(hidden = !categories[i].hidden)
+        save()
+    }
+
+    /** 할 일 화면에 보이는 카테고리 */
+    val visibleCategories: List<TaskCategory> get() = categories.filter { !it.hidden }
 
     fun moveCategory(id: Long, delta: Int) {
         val i = categories.indexOfFirst { it.id == id }
@@ -334,7 +358,7 @@ object Store {
 
     /** 매일 주기 카테고리의 그날 할 일 (달력용) */
     fun dailyTasksFor(d: LocalDate): List<Task> {
-        val ids = categories.filter { it.cycle == Period.DAILY }.map { it.id }.toSet()
+        val ids = categories.filter { !it.hidden && it.cycle == Period.DAILY }.map { it.id }.toSet()
         return tasks.filter { it.categoryId in ids && it.start == d }
     }
 
@@ -402,6 +426,8 @@ object Store {
             categories.forEach { c ->
                 put(JSONObject().apply {
                     put("id", c.id); put("name", c.name); put("period", c.period?.name ?: ""); put("color", c.colorIndex)
+                    if (c.builtin) put("builtin", true)
+                    if (c.hidden) put("hidden", true)
                     c.custom?.let { put("custom", customToJson(it)) }
                 })
             }
@@ -522,11 +548,13 @@ object Store {
                             o.getLong("id"), o.getString("name"),
                             o.optString("period", "").takeIf { it.isNotEmpty() }?.let(Period::valueOf), o.optInt("color"),
                             o.optJSONObject("custom")?.let(::customFromJson),
+                            builtin = o.optBoolean("builtin"),
+                            hidden = o.optBoolean("hidden"),
                         )
                     )
                 }
             }
-            ensureDefaultCategories()
+            if (ensureDefaultCategories()) migratedOnLoad = true
             root.optJSONArray("tasks")?.let { arr ->
                 for (i in 0 until arr.length()) {
                     val o = arr.getJSONObject(i)
@@ -534,7 +562,7 @@ object Store {
                         // v1 데이터: period 만 있음 -> 같은 주기의 기본 카테고리로 이동
                         val p = Period.valueOf(o.getString("period"))
                         categories.firstOrNull { it.period == p }?.id ?: run {
-                            val c = TaskCategory(newId(), p.label, p, p.ordinal)
+                            val c = TaskCategory(newId(), p.label, p, p.ordinal, builtin = true)
                             categories.add(c); c.id
                         }
                     }

@@ -371,6 +371,10 @@ data class TaskCategory(
     val colorIndex: Int = 0,
     /** 커스텀 반복. 있으면 period 보다 우선 */
     val custom: CustomCycle? = null,
+    /** 기본 카테고리(매일~매년): 이름·주기 수정과 삭제 불가, 순서 변경·숨기기만 가능 */
+    val builtin: Boolean = false,
+    /** 숨김: 할 일 화면에서 카테고리와 그 내용을 보이지 않게 함 */
+    val hidden: Boolean = false,
 ) {
     /** 실제 반복 주기. null 이면 주기 없음 */
     val cycle: Cycle? get() = custom ?: period

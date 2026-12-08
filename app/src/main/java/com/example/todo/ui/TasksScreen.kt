@@ -30,6 +30,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -41,6 +43,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -61,7 +64,9 @@ import java.time.LocalDate
 @Composable
 fun TasksScreen(contentPadding: PaddingValues, onManageCategories: () -> Unit, onOpenGoal: (Long) -> Unit) {
     var catId by rememberSaveable { mutableLongStateOf(0L) }
-    val cat = Store.category(catId) ?: Store.categories.firstOrNull()
+    // 숨긴 카테고리는 할 일 화면에서 칩도 내용도 보이지 않는다
+    val visibleCats = Store.visibleCategories
+    val cat = Store.category(catId)?.takeIf { !it.hidden } ?: visibleCats.firstOrNull()
     var anchor by rememberSaveable { mutableStateOf(LocalDate.now()) }
     var input by rememberSaveable { mutableStateOf("") }
     var showCopy by remember { mutableStateOf(false) }
@@ -102,7 +107,7 @@ fun TasksScreen(contentPadding: PaddingValues, onManageCategories: () -> Unit, o
         }
         item {
             ChipRow(
-                items = Store.categories.toList(),
+                items = visibleCats,
                 selected = cat,
                 label = { it?.name ?: "" },
                 onSelect = { catId = it?.id ?: 0L; anchor = LocalDate.now() },
@@ -111,7 +116,8 @@ fun TasksScreen(contentPadding: PaddingValues, onManageCategories: () -> Unit, o
         if (cat == null) {
             item {
                 Text(
-                    "카테고리가 없어요. 카테고리 관리에서 추가해 주세요.",
+                    if (Store.categories.isEmpty()) "카테고리가 없어요. 카테고리 관리에서 추가해 주세요."
+                    else "모든 카테고리를 숨겼어요. 카테고리 관리에서 다시 켜 주세요.",
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 40.dp),
@@ -311,7 +317,7 @@ fun CategoryScreen(onClose: () -> Unit) {
             Text("할 일 카테고리", fontSize = 20.sp, fontWeight = FontWeight.Bold)
         }
         Text(
-            "주기 있음 — 예) 매년: 연말정산, 건강검진 → 해마다 목록이 새로 생겨요.\n주기 없음 — 예) 건강, 회사 → 목표와 할 일을 기간 상관없이 한곳에 모아요.",
+            "주기 있음 — 예) 매년: 연말정산, 건강검진 → 해마다 목록이 새로 생겨요.\n주기 없음 — 예) 건강, 회사 → 목표와 할 일을 기간 상관없이 한곳에 모아요.\n기본 카테고리(매일~매년)는 순서 변경과 숨기기만 할 수 있어요. 스위치를 끄면 할 일 화면에서 숨겨져요.",
             fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 20.dp),
         )
@@ -331,28 +337,57 @@ fun CategoryScreen(onClose: () -> Unit) {
                 ) {
                     Row(
                         Modifier
-                            .clickable { editing = c }
+                            // 기본 카테고리는 수정 불가
+                            .then(if (c.builtin) Modifier else Modifier.clickable { editing = c })
                             .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Spacer(
+                        Row(
                             Modifier
-                                .width(10.dp)
-                                .height(10.dp)
-                                .clip(RoundedCornerShape(50))
-                                .background(goalColor(c.colorIndex))
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(c.name, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                c.periodLabel + (if (c.isCustom) " · 목표 ${Store.goalsIn(c.id).size}개" else "") + " · 할 일 ${Store.taskCount(c.id)}개",
-                                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                .weight(1f)
+                                .alpha(if (c.hidden) 0.45f else 1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Spacer(
+                                Modifier
+                                    .width(10.dp)
+                                    .height(10.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(goalColor(c.colorIndex))
                             )
+                            Spacer(Modifier.width(12.dp))
+                            Column {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(c.name, fontWeight = FontWeight.SemiBold)
+                                    if (c.builtin) {
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            "기본", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(50))
+                                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                                                .padding(horizontal = 6.dp, vertical = 1.dp),
+                                        )
+                                    }
+                                }
+                                Text(
+                                    (if (c.hidden) "숨김 · " else "") + c.periodLabel +
+                                        (if (c.isCustom) " · 목표 ${Store.goalsIn(c.id).size}개" else "") +
+                                        " · 할 일 ${Store.taskCount(c.id)}개",
+                                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                         if (idx > 0) ArrowButton("↑") { Store.moveCategory(c.id, -1) }
                         if (idx < Store.categories.size - 1) ArrowButton("↓") { Store.moveCategory(c.id, 1) }
-                        ArrowButton("×") { deleting = c }
+                        // 켜짐 = 할 일 화면에 보임, 꺼짐 = 숨김
+                        Switch(
+                            checked = !c.hidden,
+                            onCheckedChange = { Store.toggleCategoryHidden(c.id) },
+                            colors = SwitchDefaults.colors(checkedTrackColor = goalColor(c.colorIndex)),
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        )
+                        if (!c.builtin) ArrowButton("×") { deleting = c }
                     }
                 }
             }
