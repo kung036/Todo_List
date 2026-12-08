@@ -36,6 +36,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -48,6 +49,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -78,8 +90,8 @@ val TaskHighlights = listOf(
 
 private fun highlightColor(i: Int) = TaskHighlights[i.mod(TaskHighlights.size)].copy(alpha = 0.45f)
 
-private fun shortDate(d: LocalDate, today: LocalDate = LocalDate.now()) =
-    if (d.year == today.year) "${d.monthValue}/${d.dayOfMonth}" else "${d.year}/${d.monthValue}/${d.dayOfMonth}"
+/** 생성일·체크일 표시: YYYY.MM.DD */
+private fun shortDate(d: LocalDate) = "%04d.%02d.%02d".format(d.year, d.monthValue, d.dayOfMonth)
 
 /** 화면에 그릴 한 줄 */
 private data class TaskLine(val task: Task, val depth: Int)
@@ -99,6 +111,10 @@ fun TasksScreen(contentPadding: PaddingValues) {
     var styling by remember { mutableStateOf<Task?>(null) }
     val today = LocalDate.now()
     val haptic = LocalHapticFeedback.current
+    val focusManager = LocalFocusManager.current
+    // 입력 칸들의 화면 위치 (이 안을 탭하면 포커스 유지)
+    val fieldRects = remember { mutableMapOf<String, Rect>() }
+    var rootOffset by remember { mutableStateOf(Offset.Zero) }
 
     // ≡ 드래그: 같은 상위 아래 형제끼리(또는 상위끼리) 임시 순서로 보여주고 놓으면 저장
     val listState = rememberLazyListState()
@@ -176,6 +192,22 @@ fun TasksScreen(contentPadding: PaddingValues) {
     if (showCopy) CopyDialog(date, candidates) { showCopy = false }
     styling?.let { t -> TaskStyleDialog(t) { styling = null } }
 
+    // 입력 칸 밖을 탭하면 포커스를 푼다 → 입력 칸이 내용을 저장하거나(있으면) 닫힌다(없으면).
+    // Compose 는 빈 곳을 눌러도 포커스가 그대로라 직접 처리. 스크롤(끌기)은 무시.
+    Box(
+        Modifier
+            .fillMaxSize()
+            .onGloballyPositioned { rootOffset = it.positionInRoot() }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    val up = waitForUpOrCancellation(PointerEventPass.Initial) ?: return@awaitEachGesture
+                    if ((up.position - down.position).getDistance() > viewConfiguration.touchSlop) return@awaitEachGesture
+                    val p = down.position + rootOffset
+                    if (fieldRects.values.none { it.contains(p) }) focusManager.clearFocus()
+                }
+            }
+    ) {
     LazyColumn(
         Modifier.fillMaxSize(),
         state = listState,
@@ -243,11 +275,21 @@ fun TasksScreen(contentPadding: PaddingValues) {
                             }
                         }
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    var topFocused by remember { mutableStateOf(false) }
+                    Row(
+                        Modifier.onGloballyPositioned { fieldRects["top"] = it.boundsInRoot() },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         OutlinedTextField(
                             value = input,
                             onValueChange = { input = it },
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier
+                                .weight(1f)
+                                // 다른 곳을 눌러 포커스가 빠지면 적은 내용은 저장
+                                .onFocusChanged { st ->
+                                    if (topFocused && !st.isFocused) submit()
+                                    topFocused = st.isFocused
+                                },
                             placeholder = { Text("할 일 추가") },
                             singleLine = true,
                             shape = RoundedCornerShape(14.dp),
@@ -302,40 +344,68 @@ fun TasksScreen(contentPadding: PaddingValues) {
             if (!editMode && p != null) {
                 val endOfGroup = lines.getOrNull(idx + 1)?.depth != 1
                 val groupTop = if (line.depth == 0) line.task.id else line.task.parentId
-                if (endOfGroup && groupTop == p) item(key = "add_$p") { InlineChildInput(p) { addingUnder = null } }
+                if (endOfGroup && groupTop == p) item(key = "add_$p") {
+                    InlineChildInput(
+                        p,
+                        onBounds = { r -> if (r == null) fieldRects.remove("inline") else fieldRects["inline"] = r },
+                        onClose = { if (addingUnder == p) addingUnder = null },
+                    )
+                }
             }
         }
     }
+    }
 }
 
-/** 상위 할 일 아래에 바로 나타나는 하위 할 일 입력 줄. Enter 로 추가하고 계속 입력, 빈 칸 Enter·× 로 닫기 */
+/**
+ * 상위 할 일 아래에 바로 나타나는 하위 할 일 입력 줄.
+ * Enter: 적은 내용 추가 후 계속 입력(빈 칸이면 닫기). 다른 곳을 누르면 적은 내용은 저장하고 닫기, 비어 있으면 그냥 닫기.
+ * × 는 적은 내용 없이 닫기.
+ */
 @Composable
-private fun InlineChildInput(parentId: Long, onClose: () -> Unit) {
+private fun InlineChildInput(parentId: Long, onBounds: (Rect?) -> Unit, onClose: () -> Unit) {
     var text by remember { mutableStateOf("") }
+    var hadFocus by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(parentId) { focus.requestFocus() }
-    fun submit() {
-        val p = Store.task(parentId) ?: return onClose()
-        if (text.isBlank()) onClose()
-        else {
-            Store.addTask(text, p.date, parentId)
-            text = ""
-        }
+    DisposableEffect(Unit) { onDispose { onBounds(null) } }
+    fun save() {
+        val p = Store.task(parentId)
+        if (p != null && text.isNotBlank()) Store.addTask(text, p.date, parentId)
+        text = ""
     }
-    Row(Modifier.padding(start = 28.dp), verticalAlignment = Alignment.CenterVertically) {
+    fun submit() {
+        if (text.isBlank()) onClose() else save()
+    }
+    Row(
+        Modifier
+            .padding(start = 28.dp)
+            .onGloballyPositioned { onBounds(it.boundsInRoot()) },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         OutlinedTextField(
             value = text,
             onValueChange = { text = it },
             modifier = Modifier
                 .weight(1f)
-                .focusRequester(focus),
+                .focusRequester(focus)
+                .onFocusChanged { st ->
+                    if (hadFocus && !st.isFocused) {
+                        save()
+                        onClose()
+                    }
+                    hadFocus = st.isFocused
+                },
             placeholder = { Text("하위 할 일 입력 후 Enter") },
             singleLine = true,
             shape = RoundedCornerShape(14.dp),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { submit() }),
         )
-        ArrowButton("×", onClose)
+        ArrowButton("×") {
+            text = ""
+            onClose()
+        }
     }
 }
 
