@@ -351,43 +351,126 @@ object Store {
 
     // ================= 할 일 =================
 
-    /** 그날의 할 일 */
+    /** 그날의 할 일 (상위·하위 모두, 저장된 순서대로) */
     fun tasksOn(d: LocalDate): List<Task> = tasks.filter { it.date == d }
 
-    fun addTask(title: String, date: LocalDate) {
-        tasks.add(Task(newId(), title.trim(), date))
-        save()
-    }
+    /** 그날의 상위 할 일 */
+    fun topTasksOn(d: LocalDate): List<Task> = tasks.filter { it.date == d && it.isTop }
 
-    fun toggleTask(t: Task) {
-        val idx = tasks.indexOfFirst { it.id == t.id }
-        if (idx < 0) return
-        val done = !t.done
-        tasks[idx] = t.copy(done = done, doneAt = if (done) LocalDate.now() else null)
-        save()
-    }
+    fun childrenOf(parentId: Long): List<Task> = tasks.filter { it.parentId == parentId }
 
-    fun deleteTask(t: Task) {
-        tasks.removeAll { it.id == t.id }
+    fun task(id: Long): Task? = tasks.firstOrNull { it.id == id }
+
+    /** 상위 할 일 추가 (parentId=0) 또는 하위 할 일 추가 */
+    fun addTask(title: String, date: LocalDate, parentId: Long = 0L) {
+        val t = Task(newId(), title.trim(), date, parentId = parentId)
+        if (parentId == 0L) tasks.add(t)
+        else {
+            // 하위 할 일은 그 상위의 마지막 하위 바로 뒤에 넣는다
+            val last = tasks.indexOfLast { it.id == parentId || it.parentId == parentId }
+            tasks.add(last + 1, t)
+            syncParent(parentId)
+        }
         save()
     }
 
     /**
-     * 이전 날짜에 못 끝낸 할 일 중 이 날에 없는 것.
+     * 체크 토글.
+     * - 하위 할 일이 있는 상위: 모두 끝났으면 모두 해제, 아니면 남은 것을 모두 체크
+     * - 그 외: 뒤집고, 하위면 상위 상태를 다시 계산
+     */
+    fun toggleTask(t: Task) {
+        val today = LocalDate.now()
+        val kids = if (t.isTop) childrenOf(t.id) else emptyList()
+        if (kids.isNotEmpty()) {
+            val allDone = kids.all { it.done }
+            kids.forEach { k ->
+                val i = tasks.indexOfFirst { it.id == k.id }
+                if (allDone) tasks[i] = k.copy(done = false, doneAt = null)
+                else if (!k.done) tasks[i] = k.copy(done = true, doneAt = today)
+            }
+            syncParent(t.id)
+        } else {
+            val idx = tasks.indexOfFirst { it.id == t.id }
+            if (idx < 0) return
+            val done = !tasks[idx].done
+            tasks[idx] = tasks[idx].copy(done = done, doneAt = if (done) today else null)
+            if (!t.isTop) syncParent(t.parentId)
+        }
+        save()
+    }
+
+    /** 하위 할 일이 있으면 상위의 완료 여부 = 하위 모두 완료 */
+    private fun syncParent(parentId: Long) {
+        val i = tasks.indexOfFirst { it.id == parentId }
+        if (i < 0) return
+        val kids = childrenOf(parentId)
+        if (kids.isEmpty()) return
+        val done = kids.all { it.done }
+        val p = tasks[i]
+        val doneAt = if (done) kids.mapNotNull { it.doneAt }.maxOrNull() ?: LocalDate.now() else null
+        if (p.done != done || p.doneAt != doneAt) tasks[i] = p.copy(done = done, doneAt = doneAt)
+    }
+
+    /** 삭제. 상위를 지우면 하위도 함께 */
+    fun deleteTask(t: Task) {
+        tasks.removeAll { it.id == t.id || it.parentId == t.id }
+        if (!t.isTop) syncParent(t.parentId)
+        save()
+    }
+
+    /** 이름·서식 변경 */
+    fun updateTask(t: Task) {
+        val i = tasks.indexOfFirst { it.id == t.id }
+        if (i < 0) return
+        tasks[i] = t
+        save()
+    }
+
+    /**
+     * 형제끼리 순서 바꾸기. ids 는 같은 상위(또는 같은 날의 상위들)를 원하는 순서로 나열한 것.
+     * 상위 할 일은 하위 묶음째 움직인다.
+     */
+    fun reorderTasks(ids: List<Long>) {
+        val idSet = ids.toSet()
+        val first = tasks.firstOrNull { it.id in idSet } ?: return
+        // 움직일 블록: 각 항목 + (상위면) 그 하위들
+        val blocks = ids.map { id -> tasks.filter { it.id == id || (first.isTop && it.parentId == id) } }
+        val moving = blocks.flatten().map { it.id }.toSet()
+        val anchor = tasks.indexOfFirst { it.id in moving }
+        val rest = tasks.filter { it.id !in moving }
+        // anchor 앞에 있던 나머지 항목 수만큼 앞에 두고, 그 자리에 새 순서로 넣는다
+        val before = tasks.take(anchor).count { it.id !in moving }
+        val result = rest.take(before) + blocks.flatten() + rest.drop(before)
+        if (result.map { it.id } == tasks.map { it.id }) return
+        tasks.clear()
+        tasks.addAll(result)
+        save()
+    }
+
+    /**
+     * 가져오기 후보: 이전 날짜의 못 끝낸 상위 할 일 중 이 날에 없는 것.
      * 같은 이름은 가장 최근 날짜 것만 보고, 그게 아직 못 끝낸 일일 때만 후보로
      * (예: 12/7에 못 끝내 12/8로 가져와 끝냈다면 12/9에는 후보가 아님)
      */
     fun copyCandidates(date: LocalDate): List<Task> {
-        val existing = tasksOn(date).map { it.title.trim() }.toSet()
+        val existing = topTasksOn(date).map { it.title.trim() }.toSet()
         return tasks
-            .filter { it.date.isBefore(date) }
+            .filter { it.isTop && it.date.isBefore(date) }
             .sortedByDescending { it.date }
             .distinctBy { it.title.trim() }
             .filter { !it.done && it.title.trim() !in existing }
     }
 
+    /** 상위 할 일을 하위(체크 상태 포함)까지 그대로 복사. 생성일·체크일·서식도 유지 */
     fun copyTasks(list: List<Task>, date: LocalDate) {
-        list.forEach { tasks.add(Task(newId(), it.title, date)) }
+        list.forEach { p ->
+            val newParent = newId()
+            tasks.add(p.copy(id = newParent, date = date, imported = true))
+            childrenOf(p.id).forEach { k ->
+                tasks.add(k.copy(id = newId(), date = date, parentId = newParent, imported = true))
+            }
+        }
         save()
     }
 
@@ -434,6 +517,12 @@ object Store {
                     put("date", t.date.toString())
                     put("done", t.done)
                     t.doneAt?.let { put("doneAt", it.toString()) }
+                    if (t.parentId != 0L) put("parent", t.parentId)
+                    if (t.createdAt != t.date) put("created", t.createdAt.toString())
+                    if (t.imported) put("imported", true)
+                    if (t.textColor >= 0) put("color", t.textColor)
+                    if (t.highlight >= 0) put("hl", t.highlight)
+                    if (t.bold) put("bold", true)
                 })
             }
         })
@@ -574,7 +663,17 @@ object Store {
                             else -> today // 못 끝낸 일은 오늘 할 일로
                         }
                     }
-                    tasks.add(Task(o.getLong("id"), o.getString("title"), date, done, doneAt))
+                    tasks.add(
+                        Task(
+                            o.getLong("id"), o.getString("title"), date, done, doneAt,
+                            parentId = o.optLong("parent", 0L),
+                            createdAt = o.optString("created", "").takeIf { it.isNotEmpty() }?.let(LocalDate::parse) ?: date,
+                            imported = o.optBoolean("imported"),
+                            textColor = o.optInt("color", -1),
+                            highlight = o.optInt("hl", -1),
+                            bold = o.optBoolean("bold"),
+                        )
+                    )
                 }
             }
             // 목표가 가리키는 카테고리가 없거나 기본 카테고리면 '없음'으로

@@ -1,6 +1,7 @@
 package com.example.todo.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -12,16 +13,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -31,50 +30,102 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.zIndex
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.example.todo.data.Store
 import com.example.todo.data.Task
 import com.example.todo.data.ko
+import com.example.todo.ui.theme.GoalColors
+import com.example.todo.ui.theme.goalColor
 import java.time.LocalDate
 
-/** 날짜별 할 일. 한 번 하면 끝나는 일이며, 이전 날짜에 못 끝낸 일을 가져올 수 있다. */
+/** 형광펜 색 (반투명으로 칠해 라이트·다크 모두에서 글자가 보이게) */
+val TaskHighlights = listOf(
+    Color(0xFFFFEB3B), // 노랑
+    Color(0xFF66BB6A), // 초록
+    Color(0xFFF06292), // 분홍
+    Color(0xFF42A5F5), // 파랑
+    Color(0xFFFFA726), // 주황
+)
+
+private fun highlightColor(i: Int) = TaskHighlights[i.mod(TaskHighlights.size)].copy(alpha = 0.45f)
+
+private fun shortDate(d: LocalDate, today: LocalDate = LocalDate.now()) =
+    if (d.year == today.year) "${d.monthValue}/${d.dayOfMonth}" else "${d.year}/${d.monthValue}/${d.dayOfMonth}"
+
+/** 화면에 그릴 한 줄 */
+private data class TaskLine(val task: Task, val depth: Int)
+
+/**
+ * 날짜별 할 일. 상위·하위 2단계이며, 하위를 모두 끝내면 상위가 완료된다.
+ * 편집 모드에서 삭제·순서 변경·서식(글자 색/형광펜/굵게)을 바꾼다.
+ */
 @Composable
 fun TasksScreen(contentPadding: PaddingValues) {
     var date by rememberSaveable { mutableStateOf(LocalDate.now()) }
     var input by rememberSaveable { mutableStateOf("") }
+    var editMode by rememberSaveable { mutableStateOf(false) }
     var showCopy by remember { mutableStateOf(false) }
+    // + 를 눌러 하위 할 일 입력 줄을 연 상위 할 일
+    var addingUnder by remember { mutableStateOf<Long?>(null) }
+    var styling by remember { mutableStateOf<Task?>(null) }
     val today = LocalDate.now()
-    val list = Store.tasksOn(date).sortedWith(compareBy({ it.done }, { it.id }))
-    val doneCount = list.count { it.done }
+    val haptic = LocalHapticFeedback.current
+
+    // ≡ 드래그: 같은 상위 아래 형제끼리(또는 상위끼리) 임시 순서로 보여주고 놓으면 저장
+    val listState = rememberLazyListState()
+    var order by remember { mutableStateOf<List<Long>?>(null) }
+    var dragId by remember { mutableStateOf<Long?>(null) }
+    var dragParent by remember { mutableStateOf(0L) }
+    var dragOffset by remember { mutableFloatStateOf(0f) }
+
+    /** 상위 → 그 하위 순으로 펼친 줄. 상위를 끄는 동안은 하위를 접는다 */
+    fun buildLines(): List<TaskLine> {
+        val o = order
+        var tops = Store.topTasksOn(date)
+        if (o != null && dragParent == 0L) tops = tops.sortedBy { o.indexOf(it.id) }
+        return buildList {
+            tops.forEach { top ->
+                add(TaskLine(top, 0))
+                if (dragId != null && dragParent == 0L) return@forEach
+                var kids = Store.childrenOf(top.id)
+                if (o != null && dragParent == top.id) kids = kids.sortedBy { o.indexOf(it.id) }
+                kids.forEach { add(TaskLine(it, 1)) }
+            }
+        }
+    }
+
+    val lines = buildLines()
+    val tops = lines.filter { it.depth == 0 }.map { it.task }
+    val doneCount = tops.count { it.done }
     val candidates = Store.copyCandidates(date)
 
     fun submit() {
@@ -84,119 +135,360 @@ fun TasksScreen(contentPadding: PaddingValues) {
         }
     }
 
+    fun startDrag(t: Task) {
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        dragParent = t.parentId
+        order = (if (t.isTop) Store.topTasksOn(date) else Store.childrenOf(t.parentId)).map { it.id }
+        dragId = t.id
+        dragOffset = 0f
+    }
+
+    fun endDrag() {
+        order?.let { Store.reorderTasks(it) }
+        order = null; dragId = null; dragOffset = 0f
+    }
+
+    /** 끌고 있는 줄의 가운데가 이웃 형제의 가운데를 넘으면 자리를 바꾼다 */
+    fun trySwap() {
+        val ids = order ?: return
+        val id = dragId ?: return
+        val i = ids.indexOf(id)
+        val visible = listState.layoutInfo.visibleItemsInfo
+        val cur = visible.firstOrNull { it.key == id } ?: return
+        // 직전 교환이 아직 화면에 반영되지 않았으면 기다린다 (맨 위 머리글 1줄 다음부터 할 일 줄)
+        if (cur.index != 1 + buildLines().indexOfFirst { it.task.id == id }) return
+        val center = cur.offset + dragOffset + cur.size / 2f
+        if (dragOffset > 0 && i < ids.lastIndex) {
+            val next = visible.firstOrNull { it.key == ids[i + 1] } ?: return
+            if (center > next.offset + next.size / 2f) {
+                order = ids.toMutableList().apply { add(i + 1, removeAt(i)) }
+                dragOffset -= (next.offset + next.size) - (cur.offset + cur.size)
+            }
+        } else if (dragOffset < 0 && i > 0) {
+            val prev = visible.firstOrNull { it.key == ids[i - 1] } ?: return
+            if (center < prev.offset + prev.size / 2f) {
+                order = ids.toMutableList().apply { add(i - 1, removeAt(i)) }
+                dragOffset -= prev.offset - cur.offset
+            }
+        }
+    }
+
     if (showCopy) CopyDialog(date, candidates) { showCopy = false }
+    styling?.let { t -> TaskStyleDialog(t) { styling = null } }
 
     LazyColumn(
         Modifier.fillMaxSize(),
+        state = listState,
         contentPadding = PaddingValues(
             start = 16.dp, end = 16.dp,
             top = contentPadding.calculateTopPadding() + 12.dp,
             bottom = contentPadding.calculateBottomPadding() + 24.dp,
         ),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        item {
-            Text("할 일", fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
-        }
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                ArrowButton("‹") { date = date.minusDays(1) }
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+        // 머리글은 한 항목으로 묶는다 (드래그 계산에서 할 일 줄의 위치를 알기 쉽게)
+        item(key = "header") {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("할 일", fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { editMode = !editMode }) {
+                        Text(if (editMode) "완료" else "편집", fontWeight = FontWeight.Bold)
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ArrowButton("‹") { date = date.minusDays(1) }
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            "${date.monthValue}월 ${date.dayOfMonth}일 (${date.dayOfWeek.ko()})" + if (date == today) " · 오늘" else "",
+                            fontWeight = FontWeight.Bold, fontSize = 17.sp,
+                        )
+                        Text(
+                            if (tops.isEmpty()) "할 일이 없어요" else "$doneCount / ${tops.size} 완료",
+                            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    ArrowButton("›") { date = date.plusDays(1) }
+                }
+                if (date != today) {
                     Text(
-                        "${date.monthValue}월 ${date.dayOfMonth}일 (${date.dayOfWeek.ko()})" + if (date == today) " · 오늘" else "",
-                        fontWeight = FontWeight.Bold, fontSize = 17.sp,
-                    )
-                    Text(
-                        if (list.isEmpty()) "할 일이 없어요" else "$doneCount / ${list.size} 완료",
-                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        "오늘로 돌아가기",
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { date = today }
+                            .padding(4.dp),
+                        textAlign = TextAlign.Center,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontSize = 13.sp,
                     )
                 }
-                ArrowButton("›") { date = date.plusDays(1) }
-            }
-            if (date != today) {
-                Text(
-                    "오늘로 돌아가기",
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { date = today }
-                        .padding(4.dp),
-                    textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontSize = 13.sp,
-                )
-            }
-        }
-        if (candidates.isNotEmpty()) {
-            item {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "못 끝낸 할 일 ${candidates.size}개를 가져올 수 있어요",
-                            modifier = Modifier.weight(1f), fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                if (editMode) {
+                    Text(
+                        "≡ 를 끌어 순서를 바꾸고, 할 일을 누르면 이름·글자 색·형광펜·굵게를 바꿀 수 있어요.",
+                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    if (candidates.isNotEmpty()) {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    "못 끝낸 할 일 ${candidates.size}개를 가져올 수 있어요",
+                                    modifier = Modifier.weight(1f), fontSize = 13.sp,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                )
+                                TextButton(onClick = { showCopy = true }) { Text("가져오기", fontWeight = FontWeight.Bold) }
+                            }
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = input,
+                            onValueChange = { input = it },
+                            modifier = Modifier.weight(1f),
+                            placeholder = { Text("할 일 추가") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(onDone = { submit() }),
                         )
-                        TextButton(onClick = { showCopy = true }) { Text("가져오기", fontWeight = FontWeight.Bold) }
+                        Spacer(Modifier.width(8.dp))
+                        Button(onClick = ::submit, enabled = input.isNotBlank(), shape = RoundedCornerShape(14.dp)) {
+                            Text("추가")
+                        }
                     }
                 }
             }
         }
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
-                    value = input,
-                    onValueChange = { input = it },
-                    modifier = Modifier.weight(1f),
-                    placeholder = { Text("할 일 추가") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { submit() }),
-                )
-                Spacer(Modifier.width(8.dp))
-                Button(onClick = ::submit, enabled = input.isNotBlank(), shape = RoundedCornerShape(14.dp)) {
-                    Text("추가")
+        lines.forEachIndexed { idx, line ->
+            item(key = line.task.id) {
+                val t = line.task
+                val dragging = dragId == t.id
+                Box(
+                    Modifier
+                        .padding(start = if (line.depth == 1) 28.dp else 0.dp)
+                        .then(
+                            if (dragging) Modifier
+                                .zIndex(1f)
+                                .graphicsLayer { translationY = dragOffset }
+                            else Modifier.animateItem()
+                        )
+                ) {
+                    TaskRow(
+                        t = t,
+                        editMode = editMode,
+                        dragging = dragging,
+                        onAddChild = { addingUnder = t.id },
+                        onStyle = { styling = t },
+                        handle = Modifier.pointerInput(t.id) {
+                            detectDragGestures(
+                                onDragStart = { startDrag(t) },
+                                onDragEnd = { endDrag() },
+                                onDragCancel = { endDrag() },
+                                onDrag = { change, amount ->
+                                    change.consume()
+                                    dragOffset += amount.y
+                                    trySwap()
+                                },
+                            )
+                        },
+                    )
                 }
             }
+            // + 를 누른 상위 할 일: 그 하위 목록 끝에 바로 입력 줄
+            val p = addingUnder
+            if (!editMode && p != null) {
+                val endOfGroup = lines.getOrNull(idx + 1)?.depth != 1
+                val groupTop = if (line.depth == 0) line.task.id else line.task.parentId
+                if (endOfGroup && groupTop == p) item(key = "add_$p") { InlineChildInput(p) { addingUnder = null } }
+            }
         }
-        items(list, key = { it.id }) { t -> TaskRow(t) }
     }
 }
 
+/** 상위 할 일 아래에 바로 나타나는 하위 할 일 입력 줄. Enter 로 추가하고 계속 입력, 빈 칸 Enter·× 로 닫기 */
 @Composable
-private fun TaskRow(t: Task) {
+private fun InlineChildInput(parentId: Long, onClose: () -> Unit) {
+    var text by remember { mutableStateOf("") }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(parentId) { focus.requestFocus() }
+    fun submit() {
+        val p = Store.task(parentId) ?: return onClose()
+        if (text.isBlank()) onClose()
+        else {
+            Store.addTask(text, p.date, parentId)
+            text = ""
+        }
+    }
+    Row(Modifier.padding(start = 28.dp), verticalAlignment = Alignment.CenterVertically) {
+        OutlinedTextField(
+            value = text,
+            onValueChange = { text = it },
+            modifier = Modifier
+                .weight(1f)
+                .focusRequester(focus),
+            placeholder = { Text("하위 할 일 입력 후 Enter") },
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { submit() }),
+        )
+        ArrowButton("×", onClose)
+    }
+}
+
+/** 서식(글자 색·형광펜·굵게)을 입힌 할 일 제목 */
+@Composable
+private fun StyledTitle(t: Task, modifier: Modifier = Modifier) {
+    val base = if (t.textColor >= 0) goalColor(t.textColor) else MaterialTheme.colorScheme.onSurface
+    Text(
+        t.title,
+        modifier = modifier
+            .then(
+                if (t.highlight >= 0) Modifier
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(highlightColor(t.highlight))
+                    .padding(horizontal = 3.dp)
+                else Modifier
+            ),
+        fontWeight = if (t.bold) FontWeight.Bold else FontWeight.Normal,
+        textDecoration = if (t.done) TextDecoration.LineThrough else null,
+        color = if (t.done) base.copy(alpha = 0.5f) else base,
+    )
+}
+
+@Composable
+private fun TaskRow(
+    t: Task,
+    editMode: Boolean,
+    dragging: Boolean,
+    onAddChild: () -> Unit,
+    onStyle: () -> Unit,
+    handle: Modifier,
+) {
+    val kids = if (t.isTop) Store.childrenOf(t.id) else emptyList()
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surface,
-        shadowElevation = 1.dp,
+        shadowElevation = if (dragging) 8.dp else 1.dp,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
             Modifier
-                .clickable { Store.toggleTask(t) }
-                .padding(4.dp),
+                .clickable { if (editMode) onStyle() else Store.toggleTask(t) }
+                .padding(horizontal = 4.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Checkbox(
-                checked = t.done,
-                onCheckedChange = { Store.toggleTask(t) },
-                colors = CheckboxDefaults.colors(checkedColor = MaterialTheme.colorScheme.primary),
-            )
-            Text(
-                t.title,
-                modifier = Modifier.weight(1f),
-                textDecoration = if (t.done) TextDecoration.LineThrough else null,
-                color = if (t.done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-            )
-            ArrowButton("×") { Store.deleteTask(t) }
+            if (editMode) {
+                Box(Modifier.size(40.dp).then(handle), contentAlignment = Alignment.Center) {
+                    Text(
+                        "≡", fontSize = 22.sp,
+                        color = if (dragging) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
+                Checkbox(
+                    checked = t.done,
+                    onCheckedChange = { Store.toggleTask(t) },
+                    colors = CheckboxDefaults.colors(checkedColor = MaterialTheme.colorScheme.primary),
+                )
+            }
+            Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+                StyledTitle(t)
+                // 가져온 할 일: 처음 만든 날과 체크한 날
+                val meta = buildList {
+                    if (t.imported) add("생성 ${shortDate(t.createdAt)}")
+                    if (t.imported && t.done && t.doneAt != null) add("체크 ${shortDate(t.doneAt)}")
+                    if (kids.isNotEmpty()) add("하위 ${kids.count { it.done }}/${kids.size}")
+                }
+                if (meta.isNotEmpty()) {
+                    Text(meta.joinToString(" · "), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            if (editMode) {
+                ArrowButton("×") { Store.deleteTask(t) }
+            } else if (t.isTop) {
+                ArrowButton("+", onAddChild)
+            }
         }
     }
 }
 
-/** 이전 날짜에 못 끝낸 할 일을 골라서 이 날로 복사 */
+/** 편집: 이름, 글자 색, 형광펜, 굵게 */
+@Composable
+private fun TaskStyleDialog(initial: Task, onDismiss: () -> Unit) {
+    var title by remember { mutableStateOf(initial.title) }
+    var textColor by remember { mutableStateOf(initial.textColor) }
+    var highlight by remember { mutableStateOf(initial.highlight) }
+    var bold by remember { mutableStateOf(initial.bold) }
+    val preview = initial.copy(title = title.ifBlank { initial.title }, textColor = textColor, highlight = highlight, bold = bold, done = false)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("할 일 편집") },
+        text = {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("이름") }, singleLine = true)
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                        .padding(12.dp)
+                ) { StyledTitle(preview) }
+
+                Text("글자 색", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Swatch(null, textColor < 0) { textColor = -1 }
+                    GoalColors.indices.take(7).forEach { i -> Swatch(goalColor(i), textColor == i) { textColor = i } }
+                }
+                Text("형광펜", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Swatch(null, highlight < 0) { highlight = -1 }
+                    TaskHighlights.indices.forEach { i -> Swatch(highlightColor(i), highlight == i) { highlight = i } }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("굵게", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Switch(checked = bold, onCheckedChange = { bold = it })
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = title.isNotBlank(), onClick = {
+                Store.task(initial.id)?.let {
+                    Store.updateTask(it.copy(title = title.trim(), textColor = textColor, highlight = highlight, bold = bold))
+                }
+                onDismiss()
+            }) { Text("저장") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("취소") } },
+    )
+}
+
+/** 색 고르기 동그라미. color 가 null 이면 '없음' */
+@Composable
+private fun Swatch(color: Color?, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(28.dp)
+            .clip(CircleShape)
+            .background(color ?: MaterialTheme.colorScheme.surface)
+            .border(
+                if (selected) 3.dp else 1.dp,
+                if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline,
+                CircleShape,
+            )
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { if (color == null) Text("✕", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+}
+
+/** 이전 날짜에 못 끝낸 상위 할 일을 골라 하위(체크 상태 포함)까지 이 날로 복사 */
 @Composable
 private fun CopyDialog(date: LocalDate, candidates: List<Task>, onDismiss: () -> Unit) {
     // 바로 전날 것은 기본 선택
@@ -209,7 +501,7 @@ private fun CopyDialog(date: LocalDate, candidates: List<Task>, onDismiss: () ->
         text = {
             Column {
                 Text(
-                    "${label(date)}에 추가할 항목을 골라 주세요.",
+                    "${label(date)}에 추가할 항목을 골라 주세요. 하위 할 일과 체크 상태도 그대로 가져와요.",
                     fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Row {
@@ -223,6 +515,7 @@ private fun CopyDialog(date: LocalDate, candidates: List<Task>, onDismiss: () ->
                 ) {
                     candidates.forEach { t ->
                         val on = t.id in picked
+                        val kids = Store.childrenOf(t.id)
                         Row(
                             Modifier
                                 .fillMaxWidth()
@@ -233,8 +526,17 @@ private fun CopyDialog(date: LocalDate, candidates: List<Task>, onDismiss: () ->
                         ) {
                             Checkbox(checked = on, onCheckedChange = { picked = if (on) picked - t.id else picked + t.id })
                             Column(Modifier.weight(1f)) {
-                                Text(t.title)
-                                Text(label(t.date), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                StyledTitle(t)
+                                Text(
+                                    label(t.date) + if (kids.isNotEmpty()) " · 하위 ${kids.count { it.done }}/${kids.size} 완료" else "",
+                                    fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                kids.forEach { k ->
+                                    Text(
+                                        (if (k.done) "  ✓ " else "  ○ ") + k.title,
+                                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             }
                         }
                     }

@@ -376,11 +376,28 @@ data class Category(
     val hidden: Boolean = false,
 )
 
-/** 할 일: 특정 날짜에 한 번 하면 끝나는 일 */
+/**
+ * 할 일: 특정 날짜에 한 번 하면 끝나는 일. 상위·하위 2단계.
+ * 하위 할 일이 있는 상위 할 일은 하위를 모두 끝내면 자동으로 완료된다.
+ * 목록 순서는 Store.tasks 안의 순서를 따른다.
+ */
 data class Task(
     val id: Long,
     val title: String,
     val date: LocalDate,
     val done: Boolean = false,
     val doneAt: LocalDate? = null,
-)
+    /** 상위 할 일 id. 0 = 상위 할 일 */
+    val parentId: Long = 0L,
+    /** 처음 만든 날. 가져오기로 복사해도 유지 */
+    val createdAt: LocalDate = date,
+    /** 이전 날짜에서 가져온 할 일인가 */
+    val imported: Boolean = false,
+    /** 글자 색 (GoalColors 인덱스, -1 = 기본) */
+    val textColor: Int = -1,
+    /** 형광펜 (TaskHighlights 인덱스, -1 = 없음) */
+    val highlight: Int = -1,
+    val bold: Boolean = false,
+) {
+    val isTop: Boolean get() = parentId == 0L
+}

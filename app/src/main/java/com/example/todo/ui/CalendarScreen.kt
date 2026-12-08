@@ -142,7 +142,7 @@ fun CalendarScreen(
             item { Text("이 날의 할 일", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp)) }
             items(dayTasks, key = { "t${it.id}" }) { t ->
                 Text(
-                    (if (t.done) "✓  " else "○  ") + t.title,
+                    (if (t.isTop) "" else "      ") + (if (t.done) "✓  " else "○  ") + t.title,
                     color = if (t.done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier
                         .fillMaxWidth()
