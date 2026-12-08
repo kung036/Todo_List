@@ -1,0 +1,16 @@
+# Gradle / 빌드 산출물
+.gradle/
+.kotlin/
+build/
+/app/build/
+
+# 로컬 환경 (SDK 경로 등)
+local.properties
+
+# IDE
+.idea/
+*.iml
+.DS_Store
+captures/
+.externalNativeBuild/
+.cxx/

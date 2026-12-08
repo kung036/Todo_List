@@ -1,0 +1,440 @@
+package com.example.todo.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.todo.data.NO_PERIOD
+import com.example.todo.data.Period
+import com.example.todo.data.Store
+import com.example.todo.data.Task
+import com.example.todo.data.TaskCategory
+import com.example.todo.ui.theme.goalColor
+import java.time.LocalDate
+
+/** 카테고리별 할 일. 카테고리마다 주기(매일~매년)가 있고, 지난 기간 할 일을 복사해 올 수 있다. */
+@Composable
+fun TasksScreen(contentPadding: PaddingValues, onManageCategories: () -> Unit, onOpenGoal: (Long) -> Unit) {
+    var catId by rememberSaveable { mutableLongStateOf(0L) }
+    val cat = Store.category(catId) ?: Store.categories.firstOrNull()
+    var anchor by rememberSaveable { mutableStateOf(LocalDate.now()) }
+    var input by rememberSaveable { mutableStateOf("") }
+    var showCopy by remember { mutableStateOf(false) }
+    // 주기 없는 카테고리는 기간 이동 없이 하나의 목록
+    val custom = cat?.period == null
+    val period = cat?.period ?: Period.DAILY
+    val start = if (custom) NO_PERIOD else period.start(anchor)
+    val isCurrent = custom || start == period.start(LocalDate.now())
+    val catGoals = if (cat != null && custom) Store.goalsIn(cat.id) else emptyList()
+    val list = cat?.let { c -> Store.tasksFor(c.id, start).sortedWith(compareBy({ it.done }, { it.id })) } ?: emptyList()
+    val doneCount = list.count { it.done }
+    val candidates = cat?.let { Store.copyCandidates(it.id, start) } ?: emptyList()
+
+    fun submit() {
+        if (cat != null && input.isNotBlank()) {
+            Store.addTask(input, cat.id, anchor)
+            input = ""
+        }
+    }
+
+    if (showCopy && cat != null) CopyDialog(cat, start, candidates) { showCopy = false }
+
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = 16.dp, end = 16.dp,
+            top = contentPadding.calculateTopPadding() + 12.dp,
+            bottom = contentPadding.calculateBottomPadding() + 24.dp,
+        ),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("할 일", fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+                TextButton(onClick = onManageCategories) { Text("⚙ 카테고리 관리") }
+            }
+        }
+        item {
+            ChipRow(
+                items = Store.categories.toList(),
+                selected = cat,
+                label = { it?.name ?: "" },
+                onSelect = { catId = it?.id ?: 0L; anchor = LocalDate.now() },
+            )
+        }
+        if (cat == null) {
+            item {
+                Text(
+                    "카테고리가 없어요. 카테고리 관리에서 추가해 주세요.",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 40.dp),
+                    textAlign = TextAlign.Center,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            return@LazyColumn
+        }
+
+
+        if (custom) item {
+            Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(cat.name, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                Text(
+                    "주기 없음 · 목표 ${catGoals.size}개 · " +
+                        if (list.isEmpty()) "할 일 없음" else "할 일 $doneCount / ${list.size} 완료",
+                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        if (catGoals.isNotEmpty()) {
+            item { Text("목표", fontWeight = FontWeight.Bold, fontSize = 15.sp) }
+            items(catGoals, key = { "g${it.id}" }) { g ->
+                GoalCard(g, LocalDate.now(), onOpen = { onOpenGoal(g.id) })
+            }
+            item { Text("할 일", fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.padding(top = 6.dp)) }
+        }
+        if (!custom) item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ArrowButton("‹") { anchor = period.prev(start) }
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(period.rangeLabel(start), fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                    Text(
+                        "${cat.name} · " + if (list.isEmpty()) "할 일이 없어요" else "$doneCount / ${list.size} 완료",
+                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                ArrowButton("›") { anchor = period.next(start) }
+            }
+            if (!isCurrent) {
+                Text(
+                    "${period.taskLabel}로 돌아가기",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { anchor = LocalDate.now() }
+                        .padding(4.dp),
+                    textAlign = TextAlign.Center,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontSize = 13.sp,
+                )
+            }
+        }
+        if (candidates.isNotEmpty()) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "이전에 했던 할 일 ${candidates.size}개를 가져올 수 있어요",
+                            modifier = Modifier.weight(1f), fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                        TextButton(onClick = { showCopy = true }) { Text("가져오기", fontWeight = FontWeight.Bold) }
+                    }
+                }
+            }
+        }
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = { input = it },
+                    modifier = Modifier.weight(1f),
+                    placeholder = { Text("${cat.name} 할 일 추가") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { submit() }),
+                )
+                Spacer(Modifier.width(8.dp))
+                Button(onClick = ::submit, enabled = input.isNotBlank(), shape = RoundedCornerShape(14.dp)) {
+                    Text("추가")
+                }
+            }
+        }
+        items(list, key = { it.id }) { t -> TaskRow(t) }
+    }
+}
+
+@Composable
+private fun TaskRow(t: Task) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
+        shadowElevation = 1.dp,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            Modifier
+                .clickable { Store.toggleTask(t) }
+                .padding(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Checkbox(
+                checked = t.done,
+                onCheckedChange = { Store.toggleTask(t) },
+                colors = CheckboxDefaults.colors(checkedColor = MaterialTheme.colorScheme.primary),
+            )
+            Text(
+                t.title,
+                modifier = Modifier.weight(1f),
+                textDecoration = if (t.done) TextDecoration.LineThrough else null,
+                color = if (t.done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+            )
+            ArrowButton("×") { Store.deleteTask(t) }
+        }
+    }
+}
+
+/** 이전 기간 할 일을 골라서 현재 기간으로 복사 */
+@Composable
+private fun CopyDialog(cat: TaskCategory, start: LocalDate, candidates: List<Task>, onDismiss: () -> Unit) {
+    val period = cat.period ?: return
+    val prevStart = period.prev(start)
+    // 바로 이전 기간 것은 기본 선택
+    var picked by remember { mutableStateOf(candidates.filter { it.start == prevStart }.map { it.id }.toSet()) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("이전 할 일 가져오기") },
+        text = {
+            Column {
+                Text(
+                    "${period.rangeLabel(start)}에 추가할 항목을 골라 주세요.",
+                    fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row {
+                    TextButton(onClick = { picked = candidates.map { it.id }.toSet() }) { Text("전체 선택") }
+                    TextButton(onClick = { picked = emptySet() }) { Text("선택 해제") }
+                }
+                Column(
+                    Modifier
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    candidates.forEach { t ->
+                        val on = t.id in picked
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { picked = if (on) picked - t.id else picked + t.id }
+                                .padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(checked = on, onCheckedChange = { picked = if (on) picked - t.id else picked + t.id })
+                            Column(Modifier.weight(1f)) {
+                                Text(t.title)
+                                Text(
+                                    period.rangeLabel(t.start) + if (t.done) " · 완료" else "",
+                                    fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = picked.isNotEmpty(), onClick = {
+                Store.copyTasks(candidates.filter { it.id in picked }, cat.id, start)
+                onDismiss()
+            }) { Text("${picked.size}개 가져오기") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("취소") } },
+    )
+}
+
+/** 할 일 카테고리 관리 화면 */
+@Composable
+fun CategoryScreen(onClose: () -> Unit) {
+    var editing by remember { mutableStateOf<TaskCategory?>(null) }
+    var deleting by remember { mutableStateOf<TaskCategory?>(null) }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding()
+    ) {
+        Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            ArrowButton("‹", onClose)
+            Text("할 일 카테고리", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        }
+        Text(
+            "주기 있음 — 예) 매년: 연말정산, 건강검진 → 해마다 목록이 새로 생겨요.\n주기 없음 — 예) 건강, 회사 → 목표와 할 일을 기간 상관없이 한곳에 모아요.",
+            fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 20.dp),
+        )
+        Spacer(Modifier.height(12.dp))
+        LazyColumn(
+            Modifier.weight(1f),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(Store.categories.toList(), key = { it.id }) { c ->
+                val idx = Store.categories.indexOf(c)
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    shadowElevation = 1.dp,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        Modifier
+                            .clickable { editing = c }
+                            .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Spacer(
+                            Modifier
+                                .width(10.dp)
+                                .height(10.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(goalColor(c.colorIndex))
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(c.name, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                c.periodLabel + (if (c.isCustom) " · 목표 ${Store.goalsIn(c.id).size}개" else "") + " · 할 일 ${Store.taskCount(c.id)}개",
+                                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (idx > 0) ArrowButton("↑") { Store.moveCategory(c.id, -1) }
+                        if (idx < Store.categories.size - 1) ArrowButton("↓") { Store.moveCategory(c.id, 1) }
+                        ArrowButton("×") { deleting = c }
+                    }
+                }
+            }
+        }
+        OutlinedButton(
+            onClick = { editing = TaskCategory(0L, "", null, 0) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
+                .navigationBarsPadding(),
+            shape = RoundedCornerShape(16.dp),
+        ) { Text("+ 카테고리 추가") }
+    }
+
+    editing?.let { c -> CategoryDialog(c) { editing = null } }
+    deleting?.let { c ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text("카테고리 삭제") },
+            text = { Text("'${c.name}' 카테고리와 그 안의 할 일 ${Store.taskCount(c.id)}개를 삭제할까요?") },
+            confirmButton = {
+                TextButton(onClick = { Store.deleteCategory(c.id); deleting = null }) {
+                    Text("삭제", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text("취소") } },
+        )
+    }
+}
+
+@Composable
+private fun CategoryDialog(initial: TaskCategory, onDismiss: () -> Unit) {
+    var name by remember { mutableStateOf(initial.name) }
+    var period by remember { mutableStateOf(initial.period) }
+    var color by remember { mutableStateOf(initial.colorIndex) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (initial.id == 0L) "카테고리 추가" else "카테고리 수정") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = name, onValueChange = { name = it.take(15) },
+                    label = { Text("이름") }, placeholder = { Text("예: 매년, 회사 연간 업무") },
+                    singleLine = true,
+                )
+                Text("반복 주기", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                ChipRow(
+                    listOf<Period?>(null) + Period.entries, period, { it?.label ?: "주기 없음" }, { period = it },
+                    color = goalColor(color),
+                )
+                Text(
+                    if (period == null) "기간 구분 없이 하나의 큰 목록으로 관리해요. 목표도 이 카테고리에 담을 수 있어요."
+                    else "${period!!.label} 새 할 일 목록이 생기고, 이전 기간 할 일을 가져올 수 있어요.",
+                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (initial.id != 0L && period != initial.period) {
+                    Text(
+                        "주기를 바꾸면 기존 할 일이 새 주기의 기간으로 옮겨져요.",
+                        fontSize = 12.sp, color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                Text("색상", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    (0 until 10).forEach { i ->
+                        Spacer(
+                            Modifier
+                                .weight(1f)
+                                .height(if (i == color) 26.dp else 18.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(goalColor(i))
+                                .clickable { color = i }
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = name.isNotBlank(), onClick = {
+                Store.saveCategory(initial.copy(name = name.trim(), period = period, colorIndex = color))
+                onDismiss()
+            }) { Text("저장") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("취소") } },
+    )
+}
+
+

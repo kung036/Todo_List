@@ -1,0 +1,400 @@
+package com.example.todo.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.todo.data.Goal
+import com.example.todo.data.GoalType
+import com.example.todo.data.Period
+import com.example.todo.data.ScheduleMode
+import com.example.todo.data.Store
+import com.example.todo.ui.theme.GoalColors
+import com.example.todo.ui.theme.GoalIcons
+import com.example.todo.ui.theme.goalColor
+import java.time.LocalDate
+
+private fun defaultTarget(t: GoalType) = when (t) {
+    GoalType.CHECK -> 1L
+    GoalType.TIMER -> 30L
+    GoalType.COUNT -> 8L
+    GoalType.VALUE -> 10000L
+    GoalType.CHALLENGE -> 1000000L
+}
+
+private fun defaultUnit(t: GoalType) = when (t) {
+    GoalType.VALUE -> "보"
+    GoalType.CHALLENGE -> "원"
+    else -> ""
+}
+
+/** 목표 만들기 / 수정 (한 화면) */
+@Composable
+fun GoalEditScreen(goalId: Long?, onClose: () -> Unit, initialCategoryId: Long = 0L) {
+    val existing = goalId?.let { Store.goal(it) }
+    var title by rememberSaveable { mutableStateOf(existing?.title ?: "") }
+    var type by rememberSaveable { mutableStateOf(existing?.type ?: GoalType.CHECK) }
+    var period by rememberSaveable { mutableStateOf(existing?.period ?: Period.DAILY) }
+    var targetText by rememberSaveable { mutableStateOf((existing?.target ?: defaultTarget(type)).toString()) }
+    var unit by rememberSaveable { mutableStateOf(existing?.unit ?: defaultUnit(type)) }
+    var colorIdx by rememberSaveable { mutableStateOf(existing?.colorIndex ?: 0) }
+    var icon by rememberSaveable { mutableStateOf(existing?.icon ?: GoalIcons.first()) }
+    var weekdays by rememberSaveable { mutableStateOf(existing?.weekdays?.toList() ?: emptyList()) }
+    var categoryId by rememberSaveable { mutableStateOf(existing?.categoryId ?: initialCategoryId) }
+    // 매주/매월 반복 방식: 0 = N회, 1 = 요일 지정, 2 = 기간 합계
+    var freqState by rememberSaveable {
+        mutableStateOf(
+            when (existing?.mode) {
+                ScheduleMode.WEEKDAYS -> 1
+                ScheduleMode.TOTAL -> if (existing.period == Period.WEEKLY || existing.period == Period.MONTHLY) 2 else 0
+                else -> 0
+            }
+        )
+    }
+    var times by rememberSaveable { mutableStateOf(existing?.times?.takeIf { it > 0 } ?: 3) }
+    val color = goalColor(colorIdx)
+    val weekOrMonth = type != GoalType.CHALLENGE && (period == Period.WEEKLY || period == Period.MONTHLY)
+    val freq = if (type == GoalType.CHECK && freqState == 2) 0 else freqState
+    val maxTimes = if (period == Period.MONTHLY) 31 else 7
+    val target = if (type == GoalType.CHECK) 1L else targetText.toLongOrNull() ?: 0L
+    val valid = title.isNotBlank() && target > 0 && (type != GoalType.COUNT || target >= 2) &&
+        (!weekOrMonth || freq != 1 || weekdays.isNotEmpty())
+    // 하루 목표를 정하는 방식인가 (매일 / N회 / 요일 지정)
+    val perDayTarget = period == Period.DAILY || (weekOrMonth && freq != 2)
+    val targetWord = if (perDayTarget) "하루" else period.taskLabel
+
+    val preview = Goal(
+        id = existing?.id ?: 0L,
+        title = title.ifBlank { "목표 이름" },
+        colorIndex = colorIdx,
+        icon = icon,
+        type = type,
+        period = period,
+        target = target.coerceAtLeast(1),
+        unit = if (type == GoalType.VALUE || type == GoalType.CHALLENGE) unit.trim() else "",
+        weekdays = if (weekOrMonth && freq == 1) weekdays.toSet() else emptySet(),
+        times = if (weekOrMonth && freq == 0) times.coerceIn(1, maxTimes) else 0,
+        createdAt = existing?.createdAt ?: LocalDate.now(),
+        categoryId = categoryId.takeIf { id -> Store.category(id)?.isCustom == true } ?: 0L,
+    )
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .imePadding()
+    ) {
+        Row(Modifier.padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            ArrowButton("‹", onClose)
+            Text(
+                if (existing == null) "새 목표" else "목표 수정",
+                fontSize = 20.sp, fontWeight = FontWeight.Bold,
+            )
+        }
+        Column(
+            Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            OutlinedTextField(
+                value = title,
+                onValueChange = { title = it.take(30) },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text("예: 운동하기, 독서, 물 마시기") },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+            )
+
+            Label("카테고리")
+            val customCats = Store.customCategories
+            if (customCats.isEmpty()) {
+                Text(
+                    "할 일 탭 → ⚙ 카테고리 관리에서 '주기 없음' 카테고리(예: 건강, 회사)를 만들면 목표를 묶을 수 있어요.",
+                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                ChipRow(
+                    listOf(0L) + customCats.map { it.id }, categoryId,
+                    { id -> Store.category(id)?.name ?: "없음" }, { categoryId = it }, color = color,
+                )
+                Text(
+                    "목표에는 '주기 없음' 카테고리만 지정할 수 있어요. 주기 있는 카테고리는 할 일 전용이에요.",
+                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            Label("목표 타입")
+            if (existing == null) {
+                GoalType.entries.forEach { t ->
+                    TypeCard(t, selected = t == type, color = color) {
+                        if (t != type) {
+                            type = t
+                            targetText = defaultTarget(t).toString()
+                            unit = defaultUnit(t)
+                        }
+                    }
+                }
+            } else {
+                TypeCard(type, selected = true, color = color) {}
+                Text(
+                    "기록 단위가 달라서 만든 뒤에는 타입을 바꿀 수 없어요.",
+                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            if (type != GoalType.CHALLENGE) {
+                Label("반복 주기")
+                ChipRow(Period.entries, period, { it.label }, { period = it }, color = color)
+            }
+
+            if (weekOrMonth) {
+                val unitWord = if (period == Period.MONTHLY) "한 달" else "일주일"
+                Label("반복 방식")
+                ChipRow(
+                    if (type == GoalType.CHECK) listOf(0, 1) else listOf(0, 1, 2), freq,
+                    { when (it) { 0 -> "N회"; 1 -> "요일 지정"; else -> "기간 합계" } },
+                    { freqState = it }, color = color,
+                )
+                when (freq) {
+                    0 -> Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "${unitWord}에", modifier = Modifier.weight(1f),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        SquareButton("−", filled = false, color = color, size = 40) { times = (times - 1).coerceIn(1, maxTimes) }
+                        Text(
+                            "${times.coerceIn(1, maxTimes)}${if (type == GoalType.CHECK) "회" else "일"}",
+                            fontWeight = FontWeight.Bold, fontSize = 20.sp,
+                            modifier = Modifier.padding(horizontal = 20.dp),
+                        )
+                        SquareButton("+", filled = false, color = color, size = 40) { times = (times + 1).coerceIn(1, maxTimes) }
+                    }
+                    1 -> {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            listOf(7, 1, 2, 3, 4, 5, 6).forEach { v ->
+                                val on = v in weekdays
+                                Box(
+                                    Modifier
+                                        .size(40.dp)
+                                        .clip(CircleShape)
+                                        .background(if (on) color else MaterialTheme.colorScheme.surface)
+                                        .border(1.dp, if (on) color else MaterialTheme.colorScheme.outline, CircleShape)
+                                        .clickable { weekdays = if (on) weekdays - v else weekdays + v },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        "월화수목금토일"[v - 1].toString(),
+                                        color = if (on) Color.White else MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                            }
+                        }
+                        if (weekdays.isEmpty()) Text(
+                            "요일을 하나 이상 골라 주세요.", fontSize = 12.sp, color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    else -> Text(
+                        "${unitWord} 동안의 기록을 합쳐서 목표를 채워요. 예) 일주일에 합계 150분",
+                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            when (type) {
+                GoalType.CHECK -> {}
+                GoalType.COUNT -> {
+                    Label("$targetWord 목표 횟수")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        SquareButton("−", filled = false, color = color, size = 40) {
+                            targetText = ((target - 1).coerceAtLeast(2)).toString()
+                        }
+                        Text(
+                            "${target}회", fontWeight = FontWeight.Bold, fontSize = 20.sp,
+                            modifier = Modifier.padding(horizontal = 20.dp),
+                        )
+                        SquareButton("+", filled = false, color = color, size = 40) {
+                            targetText = ((target + 1).coerceIn(2, 99)).toString()
+                        }
+                    }
+                }
+                GoalType.TIMER -> {
+                    Label("$targetWord 목표 시간")
+                    NumberField(targetText, { targetText = it }, "분")
+                    ChipRow(
+                        listOf("10", "30", "60", "90", "120"), targetText,
+                        { "${it}분" }, { targetText = it }, color = color,
+                    )
+                }
+                GoalType.VALUE, GoalType.CHALLENGE -> {
+                    Label(if (type == GoalType.CHALLENGE) "최종 목표치 (누적)" else "$targetWord 목표치")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(2f)) { NumberField(targetText, { targetText = it }, unit) }
+                        Spacer(Modifier.width(8.dp))
+                        OutlinedTextField(
+                            value = unit,
+                            onValueChange = { unit = it.take(6) },
+                            modifier = Modifier.weight(1f),
+                            label = { Text("단위") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                        )
+                    }
+                }
+            }
+
+            Label("색상")
+            GoalColors.indices.chunked(5).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    row.forEach { i ->
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .height(40.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(GoalColors[i])
+                                .then(
+                                    if (i == colorIdx) Modifier.border(
+                                        3.dp, MaterialTheme.colorScheme.onSurface, RoundedCornerShape(12.dp)
+                                    ) else Modifier
+                                )
+                                .clickable { colorIdx = i },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (i == colorIdx) Text("✓", color = Color.White, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+
+            Label("아이콘")
+            GoalIcons.chunked(6).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { e ->
+                        val on = e == icon
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .aspectRatio(1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (on) color.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surface)
+                                .border(
+                                    if (on) 2.dp else 1.dp,
+                                    if (on) color else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
+                                    RoundedCornerShape(14.dp),
+                                )
+                                .clickable { icon = e },
+                            contentAlignment = Alignment.Center,
+                        ) { Text(e, fontSize = 24.sp) }
+                    }
+                }
+            }
+
+            Label("미리보기")
+            GoalCard(preview, LocalDate.now(), onOpen = null, interactive = false)
+            Spacer(Modifier.height(8.dp))
+        }
+        Button(
+            onClick = {
+                Store.saveGoal(preview.copy(title = title.trim()))
+                onClose()
+            },
+            enabled = valid,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
+                .height(54.dp),
+            shape = RoundedCornerShape(16.dp),
+        ) {
+            Text(if (existing == null) "목표 만들기" else "저장", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun TypeCard(t: GoalType, selected: Boolean, color: Color, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (selected) color.copy(alpha = 0.10f) else MaterialTheme.colorScheme.surface)
+            .border(
+                if (selected) 2.dp else 1.dp,
+                if (selected) color else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
+                RoundedCornerShape(16.dp),
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(t.emoji, fontSize = 26.sp)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(t.label, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Text(t.desc, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(t.example, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f))
+        }
+        if (selected) Text("✓", color = color, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+    }
+}
+
+@Composable
+private fun NumberField(value: String, onChange: (String) -> Unit, suffix: String) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = { onChange(it.filter { c -> c.isDigit() }.take(12)) },
+        modifier = Modifier.fillMaxWidth(),
+        suffix = { Text(suffix) },
+        singleLine = true,
+        shape = RoundedCornerShape(14.dp),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+    )
+}
+
+@Composable
+private fun Label(text: String) {
+    Text(
+        text,
+        modifier = Modifier.padding(top = 10.dp),
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
