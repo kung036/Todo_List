@@ -72,7 +72,7 @@ import java.time.LocalDate
 
 /** 카테고리별 할 일. 카테고리마다 주기(매일~매년)가 있고, 지난 기간 할 일을 복사해 올 수 있다. */
 @Composable
-fun TasksScreen(contentPadding: PaddingValues, onManageCategories: () -> Unit, onOpenGoal: (Long) -> Unit) {
+fun TasksScreen(contentPadding: PaddingValues, onManageCategories: () -> Unit) {
     var catId by rememberSaveable { mutableLongStateOf(0L) }
     // 숨긴 카테고리는 할 일 화면에서 칩도 내용도 보이지 않는다
     val visibleCats = Store.visibleCategories
@@ -86,7 +86,6 @@ fun TasksScreen(contentPadding: PaddingValues, onManageCategories: () -> Unit, o
     val period: Cycle = cyc ?: Period.DAILY
     val start = if (custom) NO_PERIOD else period.start(anchor)
     val isCurrent = custom || start == period.start(LocalDate.now())
-    val catGoals = if (cat != null && custom) Store.goalsIn(cat.id) else emptyList()
     val list = cat?.let { c -> Store.tasksFor(c.id, start).sortedWith(compareBy({ it.done }, { it.id })) } ?: emptyList()
     val doneCount = list.count { it.done }
     val candidates = cat?.let { Store.copyCandidates(it.id, start) } ?: emptyList()
@@ -143,18 +142,10 @@ fun TasksScreen(contentPadding: PaddingValues, onManageCategories: () -> Unit, o
             Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(cat.name, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                 Text(
-                    "주기 없음 · 목표 ${catGoals.size}개 · " +
-                        if (list.isEmpty()) "할 일 없음" else "할 일 $doneCount / ${list.size} 완료",
+                    "주기 없음 · " + if (list.isEmpty()) "할 일이 없어요" else "$doneCount / ${list.size} 완료",
                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-        }
-        if (catGoals.isNotEmpty()) {
-            item { Text("목표", fontWeight = FontWeight.Bold, fontSize = 15.sp) }
-            items(catGoals, key = { "g${it.id}" }) { g ->
-                GoalCard(g, LocalDate.now(), onOpen = { onOpenGoal(g.id) })
-            }
-            item { Text("할 일", fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.padding(top = 6.dp)) }
         }
         if (!custom) item {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -364,7 +355,7 @@ fun CategoryScreen(onClose: () -> Unit) {
             Text("할 일 카테고리", fontSize = 20.sp, fontWeight = FontWeight.Bold)
         }
         Text(
-            "주기 있음 — 예) 매년: 연말정산, 건강검진 → 해마다 목록이 새로 생겨요.\n주기 없음 — 예) 건강, 회사 → 목표와 할 일을 기간 상관없이 한곳에 모아요.\n기본 카테고리(매일~매년)는 색상 변경, 순서 변경, 숨기기만 할 수 있어요.\n≡ 를 잡고 끌면 순서가 바뀌고, 스위치를 끄면 할 일 화면에서 숨겨져요.",
+            "주기 있음 — 예) 매년: 연말정산, 건강검진 → 해마다 목록이 새로 생겨요.\n주기 없음 — 예) 건강, 회사 → 기간 상관없이 하나의 목록으로 모아요.\n기본 카테고리(매일~매년)는 색상 변경, 순서 변경, 숨기기만 할 수 있어요.\n≡ 를 잡고 끌면 순서가 바뀌고, 스위치를 끄면 할 일 화면에서 숨겨져요.",
             fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 20.dp),
         )
@@ -455,7 +446,6 @@ fun CategoryScreen(onClose: () -> Unit) {
                                 }
                                 Text(
                                     (if (c.hidden) "숨김 · " else "") + c.periodLabel +
-                                        (if (c.isCustom) " · 목표 ${Store.goalsIn(c.id).size}개" else "") +
                                         " · 할 일 ${Store.taskCount(c.id)}개",
                                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -550,7 +540,7 @@ private fun CategoryDialog(initial: TaskCategory, onDismiss: () -> Unit) {
                 if (code == 5) CustomCycleEditor(form, goalColor(color))
                 Text(
                     when {
-                        newCycle == null -> "기간 구분 없이 하나의 큰 목록으로 관리해요. 목표도 이 카테고리에 담을 수 있어요."
+                        newCycle == null -> "기간 구분 없이 하나의 큰 목록으로 관리해요."
                         newCustom != null -> "지정한 날부터 다음 날짜 전까지가 한 회차예요. 이전 회차에 못 끝낸 할 일을 가져올 수 있어요."
                         else -> "${newCycle.label} 새 할 일 목록이 생기고, 이전 기간에 못 끝낸 할 일을 가져올 수 있어요."
                     },

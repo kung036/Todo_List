@@ -68,7 +68,7 @@ private fun defaultUnit(t: GoalType) = when (t) {
 
 /** 목표 만들기 / 수정 (한 화면) */
 @Composable
-fun GoalEditScreen(goalId: Long?, onClose: () -> Unit, initialCategoryId: Long = 0L) {
+fun GoalEditScreen(goalId: Long?, onClose: () -> Unit) {
     val existing = goalId?.let { Store.goal(it) }
     var title by rememberSaveable { mutableStateOf(existing?.title ?: "") }
     var type by rememberSaveable { mutableStateOf(existing?.type ?: GoalType.CHECK) }
@@ -78,7 +78,6 @@ fun GoalEditScreen(goalId: Long?, onClose: () -> Unit, initialCategoryId: Long =
     var colorIdx by rememberSaveable { mutableStateOf(existing?.colorIndex ?: 0) }
     var icon by rememberSaveable { mutableStateOf(existing?.icon ?: GoalIcons.first()) }
     var weekdays by rememberSaveable { mutableStateOf(existing?.weekdays?.toList() ?: emptyList()) }
-    var categoryId by rememberSaveable { mutableStateOf(existing?.categoryId ?: initialCategoryId) }
     // 매주/매월 반복 방식: 0 = N회, 1 = 요일 지정, 2 = 기간 합계
     var freqState by rememberSaveable {
         mutableStateOf(
@@ -131,7 +130,6 @@ fun GoalEditScreen(goalId: Long?, onClose: () -> Unit, initialCategoryId: Long =
         times = if (hasFreq && freq == 0) times.coerceIn(1, maxTimes) else 0,
         custom = if (isCustom) form.build() else null,
         createdAt = existing?.createdAt ?: LocalDate.now(),
-        categoryId = categoryId.takeIf { id -> Store.category(id)?.isCustom == true } ?: 0L,
     )
 
     Column(
@@ -164,24 +162,6 @@ fun GoalEditScreen(goalId: Long?, onClose: () -> Unit, initialCategoryId: Long =
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
             )
-
-            Label("카테고리")
-            val customCats = Store.customCategories
-            if (customCats.isEmpty()) {
-                Text(
-                    "할 일 탭 → ⚙ 카테고리 관리에서 '주기 없음' 카테고리(예: 건강, 회사)를 만들면 목표를 묶을 수 있어요.",
-                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            } else {
-                ChipRow(
-                    listOf(0L) + customCats.map { it.id }, categoryId,
-                    { id -> Store.category(id)?.name ?: "없음" }, { categoryId = it }, color = color,
-                )
-                Text(
-                    "목표에는 '주기 없음' 카테고리만 지정할 수 있어요. 주기 있는 카테고리는 할 일 전용이에요.",
-                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
 
             Label("목표 타입")
             if (existing == null) {

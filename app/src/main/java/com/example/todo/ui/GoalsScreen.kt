@@ -50,14 +50,13 @@ fun GoalsScreen(
     onOpenGoal: (Long) -> Unit,
     contentPadding: PaddingValues,
 ) {
-    // -1 = 전체, 0..4 = Period.ordinal, 5 = 챌린지, 그 외 = 커스텀 카테고리 id
+    // -1 = 전체, 0..4 = Period.ordinal, 5 = 챌린지, 6 = 커스텀 반복
     var filter by rememberSaveable { mutableLongStateOf(-1L) }
     fun groupOf(g: Goal) = if (g.isChallenge) 5 else if (g.custom != null) 6 else g.period.ordinal
     val inFilter = Store.goals.filter {
         when {
             filter == -1L -> true
-            filter in 0L..6L -> groupOf(it).toLong() == filter
-            else -> it.categoryId == filter
+            else -> groupOf(it).toLong() == filter
         }
     }
     val shown = inFilter
@@ -105,10 +104,10 @@ fun GoalsScreen(
         item { WeekStrip(date, onDateChange) }
         item {
             ChipRow(
-                items = listOf(-1L) + Store.customCategories.map { it.id } + (0L..5L).toList() +
+                items = listOf(-1L) + (0L..5L).toList() +
                     (if (Store.goals.any { it.custom != null }) listOf(6L) else emptyList()),
                 selected = filter,
-                label = { id -> if (id in -1L..6L) groupLabel(id.toInt()) else "📁 " + (Store.category(id)?.name ?: "") },
+                label = { id -> groupLabel(id.toInt()) },
                 onSelect = { filter = it },
             )
         }

@@ -276,8 +276,6 @@ data class Goal(
     /** 매주/매월 요일 지정. DayOfWeek.value(1=월 … 7=일) */
     val weekdays: Set<Int> = emptySet(),
     val createdAt: LocalDate = LocalDate.now(),
-    /** 카테고리 id. 0 = 없음 */
-    val categoryId: Long = 0L,
     /** 매주/매월(또는 N마다) N회. 0 이면 N회 방식이 아님 */
     val times: Int = 0,
     /** 커스텀 반복. null 이면 period(기본 주기) 사용 */
@@ -362,7 +360,8 @@ data class Goal(
 /**
  * 사용자가 관리하는 카테고리.
  * period 가 있으면 그 주기마다 할 일 목록이 새로 생긴다. 예) 매년: 연말정산, 건강검진
- * period 가 null 이면 기간 구분 없는 큰 목록이며, 목표도 이 카테고리에 담을 수 있다. 예) 건강, 회사
+ * period 가 null 이면 기간 구분 없는 하나의 목록. 예) 건강, 회사
+ * 할 일 전용이며 목표와는 연결되지 않는다.
  */
 data class TaskCategory(
     val id: Long,
@@ -378,7 +377,7 @@ data class TaskCategory(
 ) {
     /** 실제 반복 주기. null 이면 주기 없음 */
     val cycle: Cycle? get() = custom ?: period
-    /** 주기 없는 카테고리인가 (목표도 담을 수 있음) */
+    /** 주기 없는 카테고리인가 */
     val isCustom: Boolean get() = cycle == null
     val periodLabel: String get() = cycle?.let { "${it.label} 반복" } ?: "주기 없음"
 }

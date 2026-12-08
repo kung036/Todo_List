@@ -107,7 +107,7 @@ fun TodoApp() {
         ) { padding ->
             when (tab) {
                 Tab.GOALS -> GoalsScreen(date, { date = it }, openGoal, padding)
-                Tab.TASKS -> TasksScreen(padding, onManageCategories = { mode = Mode.CATEGORIES }, onOpenGoal = openGoal)
+                Tab.TASKS -> TasksScreen(padding, onManageCategories = { mode = Mode.CATEGORIES })
                 Tab.GRASS -> GrassScreen(padding, openGoal)
                 Tab.CALENDAR -> CalendarScreen(date, { date = it }, openGoal, padding)
             }

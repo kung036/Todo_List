@@ -290,10 +290,6 @@ object Store {
 
     fun taskCount(categoryId: Long): Int = tasks.count { it.categoryId == categoryId }
 
-    fun goalsIn(categoryId: Long): List<Goal> = goals.filter { it.categoryId == categoryId }
-
-    val customCategories: List<TaskCategory> get() = categories.filter { it.isCustom }
-
     fun saveCategory(c: TaskCategory) {
         val cat = if (c.id == 0L) c.copy(id = newId(), builtin = false) else c
         val idx = categories.indexOfFirst { it.id == cat.id }
@@ -315,10 +311,6 @@ object Store {
                         tasks[i] = t.copy(start = s)
                     }
                 }
-                // 주기가 생기면 목표는 더 이상 이 카테고리에 담지 않음
-                if (p != null) goals.indices.forEach { i ->
-                    if (goals[i].categoryId == cat.id) goals[i] = goals[i].copy(categoryId = 0L)
-                }
             }
         } else categories.add(cat)
         save()
@@ -328,7 +320,6 @@ object Store {
         if (category(id)?.builtin == true) return
         categories.removeAll { it.id == id }
         tasks.removeAll { it.categoryId == id }
-        goals.indices.forEach { i -> if (goals[i].categoryId == id) goals[i] = goals[i].copy(categoryId = 0L) }
         save()
     }
 
@@ -428,7 +419,6 @@ object Store {
                     put("unit", g.unit)
                     put("weekdays", JSONArray(g.weekdays.toList()))
                     put("created", g.createdAt.toString())
-                    put("cat", g.categoryId)
                     put("times", g.times)
                     g.custom?.let { put("custom", customToJson(it)) }
                 })
@@ -546,7 +536,6 @@ object Store {
                             weekdays = weekdays,
                             times = times,
                             createdAt = LocalDate.parse(o.getString("created")),
-                            categoryId = o.optLong("cat", 0L),
                             custom = o.optJSONObject("custom")?.let(::customFromJson),
                         )
                     )
