@@ -394,10 +394,13 @@ object Store {
     fun copyCandidates(categoryId: Long, start: LocalDate): List<Task> {
         if (category(categoryId)?.cycle == null) return emptyList()
         val existing = tasksFor(categoryId, start).map { it.title.trim() }.toSet()
+        // 같은 이름은 가장 최근 기간 것만 보고, 그게 아직 못 끝낸 일일 때만 후보로
+        // (예: 12/7에 못 끝내 12/8로 가져와 끝냈다면 12/9에는 후보가 아님)
         return tasks
-            .filter { it.categoryId == categoryId && it.start.isBefore(start) && it.title.trim() !in existing }
+            .filter { it.categoryId == categoryId && it.start.isBefore(start) }
             .sortedByDescending { it.start }
             .distinctBy { it.title.trim() }
+            .filter { !it.done && it.title.trim() !in existing }
     }
 
     fun copyTasks(list: List<Task>, categoryId: Long, start: LocalDate) {

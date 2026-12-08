@@ -190,7 +190,7 @@ fun TasksScreen(contentPadding: PaddingValues, onManageCategories: () -> Unit, o
                 ) {
                     Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            "이전에 했던 할 일 ${candidates.size}개를 가져올 수 있어요",
+                            "못 끝낸 할 일 ${candidates.size}개를 가져올 수 있어요",
                             modifier = Modifier.weight(1f), fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                         )
@@ -261,7 +261,7 @@ private fun CopyDialog(cat: TaskCategory, start: LocalDate, candidates: List<Tas
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("이전 할 일 가져오기") },
+        title = { Text("못 끝낸 할 일 가져오기") },
         text = {
             Column {
                 Text(
@@ -551,8 +551,8 @@ private fun CategoryDialog(initial: TaskCategory, onDismiss: () -> Unit) {
                 Text(
                     when {
                         newCycle == null -> "기간 구분 없이 하나의 큰 목록으로 관리해요. 목표도 이 카테고리에 담을 수 있어요."
-                        newCustom != null -> "지정한 날부터 다음 날짜 전까지가 한 회차예요. 이전 회차 할 일을 가져올 수 있어요."
-                        else -> "${newCycle.label} 새 할 일 목록이 생기고, 이전 기간 할 일을 가져올 수 있어요."
+                        newCustom != null -> "지정한 날부터 다음 날짜 전까지가 한 회차예요. 이전 회차에 못 끝낸 할 일을 가져올 수 있어요."
+                        else -> "${newCycle.label} 새 할 일 목록이 생기고, 이전 기간에 못 끝낸 할 일을 가져올 수 있어요."
                     },
                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
