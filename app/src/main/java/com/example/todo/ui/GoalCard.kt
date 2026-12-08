@@ -78,6 +78,7 @@ fun GoalCard(
     var showInput by remember { mutableStateOf(false) }
 
     val sub = buildString {
+        Store.category(goal.categoryId)?.let { append("📁 ").append(it.name).append(" · ") }
         append(goal.scheduleLabel())
         append(" · ")
         append(goal.targetLabel())

@@ -1,6 +1,7 @@
 package com.example.todo.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,13 +35,26 @@ import androidx.compose.ui.unit.sp
 import com.example.todo.data.Period
 import com.example.todo.data.Store
 import com.example.todo.data.ko
+import com.example.todo.ui.theme.goalColor
 import java.time.LocalDate
 
-private fun groupLabel(g: Int) = when (g) {
-    -1 -> "전체"
-    5 -> "챌린지"
-    6 -> "커스텀"
-    else -> Period.entries[g].label
+// 필터·묶음 키: 전체, 챌린지, 직접 정한 반복. 그 외에는 카테고리 id
+private const val ALL = -1L
+private const val CHALLENGE = -5L
+private const val CUSTOM_CYCLE = -6L
+
+/** 목표가 묶이는 곳: 챌린지 / 직접 정한 반복 / 주기의 기본 카테고리 */
+private fun groupOf(g: Goal): Long = when {
+    g.isChallenge -> CHALLENGE
+    g.custom != null -> CUSTOM_CYCLE
+    else -> Store.builtinCategory(g.period)?.id ?: g.period.ordinal.toLong()
+}
+
+private fun groupLabel(key: Long): String = when (key) {
+    ALL -> "전체"
+    CHALLENGE -> "챌린지"
+    CUSTOM_CYCLE -> "커스텀"
+    else -> Store.category(key)?.name ?: ""
 }
 
 @Composable
@@ -48,15 +62,20 @@ fun GoalsScreen(
     date: LocalDate,
     onDateChange: (LocalDate) -> Unit,
     onOpenGoal: (Long) -> Unit,
+    onManageCategories: () -> Unit,
     contentPadding: PaddingValues,
 ) {
-    // -1 = 전체, 0..4 = Period.ordinal, 5 = 챌린지, 6 = 커스텀 반복
-    var filter by rememberSaveable { mutableLongStateOf(-1L) }
-    fun groupOf(g: Goal) = if (g.isChallenge) 5 else if (g.custom != null) 6 else g.period.ordinal
-    val inFilter = Store.goals.filter {
-        when {
-            filter == -1L -> true
-            else -> groupOf(it).toLong() == filter
+    var filter by rememberSaveable { mutableLongStateOf(ALL) }
+    // 숨긴 카테고리의 목표는 목표 탭에 보이지 않는다
+    val visibleGoals = Store.goals.filter { !Store.isGoalHidden(it) }
+    val visibleCats = Store.visibleCategories
+    // 고른 필터가 숨겨졌거나 지워졌으면 전체로
+    val active = if (filter >= 0 && visibleCats.none { it.id == filter }) ALL else filter
+    val inFilter = visibleGoals.filter { g ->
+        when (active) {
+            ALL -> true
+            CHALLENGE, CUSTOM_CYCLE -> groupOf(g) == active
+            else -> if (Store.category(active)?.builtin == true) groupOf(g) == active else g.categoryId == active
         }
     }
     val shown = inFilter
@@ -64,8 +83,11 @@ fun GoalsScreen(
         .sortedWith(compareBy({ Store.isDone(it, date) }, { it.title }))
     // 요일 지정 목표 중 이 날 예정이 아닌 것 -> 아래에 흐리게
     val resting = inFilter.filter { !it.scheduledOn(date) }.sortedBy { it.title }
-    val dailyToday = Store.goals.filter { it.isPerDay && it.scheduledOn(date) }
+    val dailyToday = visibleGoals.filter { it.isPerDay && it.scheduledOn(date) }
     val dailyDone = dailyToday.count { Store.isDone(it, date) }
+    // 묶음 순서: 카테고리 관리에서 정한 순서, 그 뒤에 챌린지·직접 정한 반복
+    val catOrder = Store.categories.map { it.id }
+    fun groupRank(key: Long) = catOrder.indexOf(key).takeIf { it >= 0 } ?: (catOrder.size - key.toInt())
 
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -103,13 +125,25 @@ fun GoalsScreen(
         }
         item { WeekStrip(date, onDateChange) }
         item {
-            ChipRow(
-                items = listOf(-1L) + (0L..5L).toList() +
-                    (if (Store.goals.any { it.custom != null }) listOf(6L) else emptyList()),
-                selected = filter,
-                label = { id -> groupLabel(id.toInt()) },
-                onSelect = { filter = it },
-            )
+            Column {
+                ChipRow(
+                    items = listOf(ALL) + visibleCats.map { it.id } +
+                        (if (visibleGoals.any { it.isChallenge }) listOf(CHALLENGE) else emptyList()) +
+                        (if (visibleGoals.any { !it.isChallenge && it.custom != null }) listOf(CUSTOM_CYCLE) else emptyList()),
+                    selected = active,
+                    label = { id -> groupLabel(id) },
+                    onSelect = { filter = it },
+                )
+                Text(
+                    "⚙ 카테고리 관리",
+                    modifier = Modifier
+                        .align(Alignment.End)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onManageCategories)
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    color = MaterialTheme.colorScheme.primary, fontSize = 13.sp,
+                )
+            }
         }
         if (shown.isEmpty()) {
             item {
@@ -126,16 +160,20 @@ fun GoalsScreen(
             }
         } else {
             // 주기별로 묶어서 보여주기
-            shown.groupBy { groupOf(it) }.toSortedMap().forEach { (group, list) ->
+            shown.groupBy { groupOf(it) }.entries.sortedBy { groupRank(it.key) }.forEach { (group, list) ->
                 item(key = "h_$group") {
+                    val cat = Store.category(group)
                     Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.Bottom) {
-                        Text(groupLabel(group), fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Text(
+                            groupLabel(group), fontWeight = FontWeight.Bold, fontSize = 15.sp,
+                            color = cat?.let { goalColor(it.colorIndex) } ?: MaterialTheme.colorScheme.onSurface,
+                        )
                         Spacer(Modifier.padding(start = 6.dp))
                         Text(
                             when (group) {
-                                5 -> "날짜 무관 · 누적"
-                                6 -> "직접 정한 반복"
-                                else -> Period.entries[group].rangeLabel(date)
+                                CHALLENGE -> "날짜 무관 · 누적"
+                                CUSTOM_CYCLE -> "직접 정한 반복"
+                                else -> (cat?.period ?: Period.DAILY).rangeLabel(date)
                             },
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,

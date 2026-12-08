@@ -25,7 +25,7 @@ object Store {
 
     val goals = mutableStateListOf<Goal>()
     val tasks = mutableStateListOf<Task>()
-    val categories = mutableStateListOf<TaskCategory>()
+    val categories = mutableStateListOf<Category>()
     private val records = mutableStateMapOf<Long, Map<LocalDate, Long>>()
 
     // 실행 중인 타이머 (하나만)
@@ -57,9 +57,7 @@ object Store {
         var changed = false
         Period.entries.forEach { p ->
             if (categories.any { it.builtin && it.period == p }) return@forEach
-            val i = categories.indexOfFirst { !it.builtin && it.period == p && it.custom == null && it.name == p.label }
-            if (i >= 0) categories[i] = categories[i].copy(builtin = true)
-            else categories.add(TaskCategory(newId(), p.label, p, p.ordinal, builtin = true))
+            categories.add(Category(newId(), p.label, p, p.ordinal, builtin = true))
             changed = true
         }
         return changed
@@ -284,42 +282,35 @@ object Store {
         if (p == 0L) return 0
         return ratioLevel(p.toFloat() / periodTarget(g))
     }
-    // ================= 할 일 카테고리 =================
+    // ================= 목표 카테고리 =================
 
-    fun category(id: Long): TaskCategory? = categories.firstOrNull { it.id == id }
+    fun category(id: Long): Category? = categories.firstOrNull { it.id == id }
 
-    fun taskCount(categoryId: Long): Int = tasks.count { it.categoryId == categoryId }
+    /** 기본 주기 카테고리 (매일~매년) */
+    fun builtinCategory(p: Period): Category? = categories.firstOrNull { it.builtin && it.period == p }
 
-    fun saveCategory(c: TaskCategory) {
-        val cat = if (c.id == 0L) c.copy(id = newId(), builtin = false) else c
+    /** 직접 만든 카테고리 */
+    val userCategories: List<Category> get() = categories.filter { !it.builtin }
+
+    fun goalsIn(categoryId: Long): List<Goal> = goals.filter { it.categoryId == categoryId }
+
+    /** 직접 만든 카테고리만 추가·이름 변경 가능 */
+    fun saveCategory(c: Category) {
+        val cat = c.copy(id = if (c.id == 0L) newId() else c.id, period = null, builtin = false)
         val idx = categories.indexOfFirst { it.id == cat.id }
         if (idx >= 0) {
             val old = categories[idx]
-            if (old.builtin) return // 기본 카테고리는 수정 불가 (숨기기는 toggleCategoryHidden)
-            categories[idx] = cat.copy(builtin = false, hidden = old.hidden)
-            if (old.cycle != cat.cycle) {
-                // 주기가 바뀌면 기존 할 일을 새 주기의 기간에 맞춰 정렬
-                val p = cat.cycle
-                tasks.indices.forEach { i ->
-                    val t = tasks[i]
-                    if (t.categoryId == cat.id) {
-                        val s = when {
-                            p == null -> NO_PERIOD
-                            old.cycle == null -> p.start(LocalDate.now())
-                            else -> p.start(t.start)
-                        }
-                        tasks[i] = t.copy(start = s)
-                    }
-                }
-            }
+            if (old.builtin) return // 기본 카테고리는 setCategoryColor 만 가능
+            categories[idx] = cat.copy(hidden = old.hidden)
         } else categories.add(cat)
         save()
     }
 
+    /** 직접 만든 카테고리 삭제. 담겨 있던 목표는 '없음'으로 */
     fun deleteCategory(id: Long) {
-        if (category(id)?.builtin == true) return
+        if (category(id)?.builtin != false) return
         categories.removeAll { it.id == id }
-        tasks.removeAll { it.categoryId == id }
+        goals.indices.forEach { i -> if (goals[i].categoryId == id) goals[i] = goals[i].copy(categoryId = 0L) }
         save()
     }
 
@@ -338,8 +329,15 @@ object Store {
         save()
     }
 
-    /** 할 일 화면에 보이는 카테고리 */
-    val visibleCategories: List<TaskCategory> get() = categories.filter { !it.hidden }
+    /** 목표 탭에 보이는 카테고리 */
+    val visibleCategories: List<Category> get() = categories.filter { !it.hidden }
+
+    /** 목표가 목표 탭에서 숨겨졌는가 (주기 카테고리나 담긴 카테고리가 숨김) */
+    fun isGoalHidden(g: Goal): Boolean {
+        if (category(g.categoryId)?.hidden == true) return true
+        if (g.isChallenge || g.custom != null) return false
+        return builtinCategory(g.period)?.hidden == true
+    }
 
     /** 드래그로 정한 순서대로 카테고리를 다시 늘어놓는다 (목록에 없는 건 뒤에 그대로) */
     fun reorderCategories(ids: List<Long>) {
@@ -353,18 +351,11 @@ object Store {
 
     // ================= 할 일 =================
 
-    fun tasksFor(categoryId: Long, start: LocalDate): List<Task> =
-        tasks.filter { it.categoryId == categoryId && it.start == start }
+    /** 그날의 할 일 */
+    fun tasksOn(d: LocalDate): List<Task> = tasks.filter { it.date == d }
 
-    /** 매일 주기 카테고리의 그날 할 일 (달력용) */
-    fun dailyTasksFor(d: LocalDate): List<Task> {
-        val ids = categories.filter { !it.hidden && it.cycle == Period.DAILY }.map { it.id }.toSet()
-        return tasks.filter { it.categoryId in ids && it.start == d }
-    }
-
-    fun addTask(title: String, categoryId: Long, anchor: LocalDate) {
-        val cat = category(categoryId) ?: return
-        tasks.add(Task(newId(), title.trim(), categoryId, cat.cycle?.start(anchor) ?: NO_PERIOD))
+    fun addTask(title: String, date: LocalDate) {
+        tasks.add(Task(newId(), title.trim(), date))
         save()
     }
 
@@ -381,21 +372,22 @@ object Store {
         save()
     }
 
-    /** 이전 기간들에 있던 할 일 중 현재 기간에 없는 것 (제목 기준 중복 제거, 최근 것 우선) */
-    fun copyCandidates(categoryId: Long, start: LocalDate): List<Task> {
-        if (category(categoryId)?.cycle == null) return emptyList()
-        val existing = tasksFor(categoryId, start).map { it.title.trim() }.toSet()
-        // 같은 이름은 가장 최근 기간 것만 보고, 그게 아직 못 끝낸 일일 때만 후보로
-        // (예: 12/7에 못 끝내 12/8로 가져와 끝냈다면 12/9에는 후보가 아님)
+    /**
+     * 이전 날짜에 못 끝낸 할 일 중 이 날에 없는 것.
+     * 같은 이름은 가장 최근 날짜 것만 보고, 그게 아직 못 끝낸 일일 때만 후보로
+     * (예: 12/7에 못 끝내 12/8로 가져와 끝냈다면 12/9에는 후보가 아님)
+     */
+    fun copyCandidates(date: LocalDate): List<Task> {
+        val existing = tasksOn(date).map { it.title.trim() }.toSet()
         return tasks
-            .filter { it.categoryId == categoryId && it.start.isBefore(start) }
-            .sortedByDescending { it.start }
+            .filter { it.date.isBefore(date) }
+            .sortedByDescending { it.date }
             .distinctBy { it.title.trim() }
             .filter { !it.done && it.title.trim() !in existing }
     }
 
-    fun copyTasks(list: List<Task>, categoryId: Long, start: LocalDate) {
-        list.forEach { tasks.add(Task(newId(), it.title, categoryId, start)) }
+    fun copyTasks(list: List<Task>, date: LocalDate) {
+        list.forEach { tasks.add(Task(newId(), it.title, date)) }
         save()
     }
 
@@ -405,7 +397,7 @@ object Store {
         version++
         val f = file ?: return
         val root = JSONObject()
-        root.put("v", 2)
+        root.put("v", 3)
         root.put("goals", JSONArray().apply {
             goals.forEach { g ->
                 put(JSONObject().apply {
@@ -420,6 +412,7 @@ object Store {
                     put("weekdays", JSONArray(g.weekdays.toList()))
                     put("created", g.createdAt.toString())
                     put("times", g.times)
+                    if (g.categoryId != 0L) put("cat", g.categoryId)
                     g.custom?.let { put("custom", customToJson(it)) }
                 })
             }
@@ -430,7 +423,6 @@ object Store {
                     put("id", c.id); put("name", c.name); put("period", c.period?.name ?: ""); put("color", c.colorIndex)
                     if (c.builtin) put("builtin", true)
                     if (c.hidden) put("hidden", true)
-                    c.custom?.let { put("custom", customToJson(it)) }
                 })
             }
         })
@@ -439,8 +431,7 @@ object Store {
                 put(JSONObject().apply {
                     put("id", t.id)
                     put("title", t.title)
-                    put("cat", t.categoryId)
-                    put("start", t.start.toString())
+                    put("date", t.date.toString())
                     put("done", t.done)
                     t.doneAt?.let { put("doneAt", it.toString()) }
                 })
@@ -535,49 +526,61 @@ object Store {
                             unit = o.optString("unit", ""),
                             weekdays = weekdays,
                             times = times,
+                            categoryId = o.optLong("cat", 0L),
                             createdAt = LocalDate.parse(o.getString("created")),
                             custom = o.optJSONObject("custom")?.let(::customFromJson),
                         )
                     )
                 }
             }
+            // v2 까지의 카테고리는 할 일용이었다: 할 일 변환을 위해 '매일 주기' 카테고리 id 를 기억
+            val dailyTaskCats = HashSet<Long>()
             root.optJSONArray("categories")?.let { arr ->
                 for (i in 0 until arr.length()) {
                     val o = arr.getJSONObject(i)
+                    val id = o.getLong("id")
+                    val name = o.getString("name")
+                    val p = o.optString("period", "").takeIf { it.isNotEmpty() }?.let(Period::valueOf)
+                    val hasCustom = o.has("custom")
+                    if (p == Period.DAILY && !hasCustom) dailyTaskCats += id
+                    // 기본 카테고리: 저장된 표시가 있거나, 예전 데이터에서 이름·주기가 기본값 그대로인 것
+                    val builtin = p != null && !hasCustom && categories.none { it.builtin && it.period == p } &&
+                        (o.optBoolean("builtin") || name == p.label)
                     categories.add(
-                        TaskCategory(
-                            o.getLong("id"), o.getString("name"),
-                            o.optString("period", "").takeIf { it.isNotEmpty() }?.let(Period::valueOf), o.optInt("color"),
-                            o.optJSONObject("custom")?.let(::customFromJson),
-                            builtin = o.optBoolean("builtin"),
+                        Category(
+                            id, name, if (builtin) p else null, o.optInt("color"),
+                            builtin = builtin,
                             hidden = o.optBoolean("hidden"),
                         )
                     )
                 }
             }
             if (ensureDefaultCategories()) migratedOnLoad = true
+            val today = LocalDate.now()
             root.optJSONArray("tasks")?.let { arr ->
                 for (i in 0 until arr.length()) {
                     val o = arr.getJSONObject(i)
-                    val catId = if (o.has("cat")) o.getLong("cat") else {
-                        // v1 데이터: period 만 있음 -> 같은 주기의 기본 카테고리로 이동
-                        val p = Period.valueOf(o.getString("period"))
-                        categories.firstOrNull { it.period == p }?.id ?: run {
-                            val c = TaskCategory(newId(), p.label, p, p.ordinal, builtin = true)
-                            categories.add(c); c.id
+                    val done = o.optBoolean("done")
+                    val doneAt = o.optString("doneAt", "").takeIf { it.isNotEmpty() }?.let(LocalDate::parse)
+                    val date = if (o.has("date")) LocalDate.parse(o.getString("date")) else {
+                        // v2 이하: 카테고리별 기간 목록 -> 날짜별 목록으로 변환
+                        migratedOnLoad = true
+                        val daily = if (o.has("cat")) o.getLong("cat") in dailyTaskCats
+                        else o.optString("period") == Period.DAILY.name
+                        val start = LocalDate.parse(o.getString("start"))
+                        when {
+                            daily -> start
+                            done -> doneAt ?: start // 끝낸 일은 끝낸 날의 기록으로
+                            else -> today // 못 끝낸 일은 오늘 할 일로
                         }
                     }
-                    tasks.add(
-                        Task(
-                            id = o.getLong("id"),
-                            title = o.getString("title"),
-                            categoryId = catId,
-                            start = LocalDate.parse(o.getString("start")),
-                            done = o.optBoolean("done"),
-                            doneAt = o.optString("doneAt", "").takeIf { it.isNotEmpty() }?.let(LocalDate::parse),
-                        )
-                    )
+                    tasks.add(Task(o.getLong("id"), o.getString("title"), date, done, doneAt))
                 }
+            }
+            // 목표가 가리키는 카테고리가 없거나 기본 카테고리면 '없음'으로
+            goals.indices.forEach { i ->
+                val c = category(goals[i].categoryId)
+                if (goals[i].categoryId != 0L && (c == null || c.builtin)) goals[i] = goals[i].copy(categoryId = 0L)
             }
             root.optJSONObject("records")?.let { obj ->
                 val tmp = HashMap<Long, HashMap<LocalDate, Long>>()

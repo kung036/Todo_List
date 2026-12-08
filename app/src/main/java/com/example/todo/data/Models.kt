@@ -276,6 +276,8 @@ data class Goal(
     /** 매주/매월 요일 지정. DayOfWeek.value(1=월 … 7=일) */
     val weekdays: Set<Int> = emptySet(),
     val createdAt: LocalDate = LocalDate.now(),
+    /** 직접 만든 카테고리 id. 0 = 없음 */
+    val categoryId: Long = 0L,
     /** 매주/매월(또는 N마다) N회. 0 이면 N회 방식이 아님 */
     val times: Int = 0,
     /** 커스텀 반복. null 이면 period(기본 주기) 사용 */
@@ -358,39 +360,27 @@ data class Goal(
     }
 }
 /**
- * 사용자가 관리하는 카테고리.
- * period 가 있으면 그 주기마다 할 일 목록이 새로 생긴다. 예) 매년: 연말정산, 건강검진
- * period 가 null 이면 기간 구분 없는 하나의 목록. 예) 건강, 회사
- * 할 일 전용이며 목표와는 연결되지 않는다.
+ * 목표 카테고리.
+ * - 기본 카테고리(builtin, period 있음): 매일~매년. 그 반복 주기의 목표 묶음이며 색상·순서·숨기기만 바꿀 수 있다.
+ * - 직접 만든 카테고리(period 없음): 건강·공부처럼 목표를 담는 묶음. 목표는 이 중 하나에 속할 수 있다.
+ * 목표 탭의 칩·묶음 순서와 숨김은 이 목록을 따른다. 할 일과는 관계없다.
  */
-data class TaskCategory(
+data class Category(
     val id: Long,
     val name: String,
+    /** 기본 카테고리의 반복 주기. 직접 만든 카테고리는 null */
     val period: Period?,
     val colorIndex: Int = 0,
-    /** 커스텀 반복. 있으면 period 보다 우선 */
-    val custom: CustomCycle? = null,
-    /** 기본 카테고리(매일~매년): 이름·주기 수정과 삭제 불가, 순서 변경·숨기기만 가능 */
     val builtin: Boolean = false,
-    /** 숨김: 할 일 화면에서 카테고리와 그 내용을 보이지 않게 함 */
+    /** 숨김: 목표 탭에서 카테고리와 그 목표를 보이지 않게 함 */
     val hidden: Boolean = false,
-) {
-    /** 실제 반복 주기. null 이면 주기 없음 */
-    val cycle: Cycle? get() = custom ?: period
-    /** 주기 없는 카테고리인가 */
-    val isCustom: Boolean get() = cycle == null
-    val periodLabel: String get() = cycle?.let { "${it.label} 반복" } ?: "주기 없음"
-}
+)
 
-/** 주기 없는 카테고리의 할 일이 쓰는 고정 시작일 */
-val NO_PERIOD: LocalDate = LocalDate.of(2000, 1, 1)
-
-/** 일회성 할 일. 카테고리의 한 기간(start = 기간 시작일)에 속한다. */
+/** 할 일: 특정 날짜에 한 번 하면 끝나는 일 */
 data class Task(
     val id: Long,
     val title: String,
-    val categoryId: Long,
-    val start: LocalDate,
+    val date: LocalDate,
     val done: Boolean = false,
     val doneAt: LocalDate? = null,
 )

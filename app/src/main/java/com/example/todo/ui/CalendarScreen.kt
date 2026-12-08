@@ -46,7 +46,7 @@ fun CalendarScreen(
     val rows = ((monthStart.dayOfWeek.value % 7) + monthStart.lengthOfMonth() + 6) / 7
     val primary = MaterialTheme.colorScheme.primary
     val goals = Store.goals.filter { it.scheduledOn(date) }.sortedBy { it.period.ordinal }
-    val dayTasks = Store.dailyTasksFor(date)
+    val dayTasks = Store.tasksOn(date)
 
     LazyColumn(
         Modifier.fillMaxSize(),

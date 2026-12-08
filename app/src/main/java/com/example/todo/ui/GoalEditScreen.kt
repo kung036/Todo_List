@@ -30,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -78,6 +79,7 @@ fun GoalEditScreen(goalId: Long?, onClose: () -> Unit) {
     var colorIdx by rememberSaveable { mutableStateOf(existing?.colorIndex ?: 0) }
     var icon by rememberSaveable { mutableStateOf(existing?.icon ?: GoalIcons.first()) }
     var weekdays by rememberSaveable { mutableStateOf(existing?.weekdays?.toList() ?: emptyList()) }
+    var categoryId by rememberSaveable { mutableLongStateOf(existing?.categoryId ?: 0L) }
     // 매주/매월 반복 방식: 0 = N회, 1 = 요일 지정, 2 = 기간 합계
     var freqState by rememberSaveable {
         mutableStateOf(
@@ -129,6 +131,7 @@ fun GoalEditScreen(goalId: Long?, onClose: () -> Unit) {
         weekdays = if (weekOrMonth && freq == 1) weekdays.toSet() else emptySet(),
         times = if (hasFreq && freq == 0) times.coerceIn(1, maxTimes) else 0,
         custom = if (isCustom) form.build() else null,
+        categoryId = categoryId.takeIf { id -> Store.category(id)?.builtin == false } ?: 0L,
         createdAt = existing?.createdAt ?: LocalDate.now(),
     )
 
@@ -162,6 +165,20 @@ fun GoalEditScreen(goalId: Long?, onClose: () -> Unit) {
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
             )
+
+            Label("카테고리")
+            val userCats = Store.userCategories
+            if (userCats.isEmpty()) {
+                Text(
+                    "목표 탭 → ⚙ 카테고리 관리에서 건강·공부 같은 카테고리를 만들면 목표를 묶을 수 있어요.",
+                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                ChipRow(
+                    listOf(0L) + userCats.map { it.id }, categoryId,
+                    { id -> Store.category(id)?.name ?: "없음" }, { categoryId = it }, color = color,
+                )
+            }
 
             Label("목표 타입")
             if (existing == null) {
