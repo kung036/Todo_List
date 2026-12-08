@@ -29,6 +29,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -40,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.todo.data.CustomKind
 import com.example.todo.data.Goal
 import com.example.todo.data.GoalType
 import com.example.todo.data.Period
@@ -82,22 +84,39 @@ fun GoalEditScreen(goalId: Long?, onClose: () -> Unit, initialCategoryId: Long =
         mutableStateOf(
             when (existing?.mode) {
                 ScheduleMode.WEEKDAYS -> 1
-                ScheduleMode.TOTAL -> if (existing.period == Period.WEEKLY || existing.period == Period.MONTHLY) 2 else 0
+                ScheduleMode.TOTAL ->
+                    if (existing.custom != null || existing.period == Period.WEEKLY || existing.period == Period.MONTHLY) 2 else 0
                 else -> 0
             }
         )
     }
-    var times by rememberSaveable { mutableStateOf(existing?.times?.takeIf { it > 0 } ?: 3) }
+    var times by rememberSaveable { mutableStateOf(existing?.times?.takeIf { it > 0 } ?: if (existing?.custom != null) 1 else 3) }
+    // 커스텀 반복 사용 여부와 입력값
+    var useCustom by rememberSaveable { mutableStateOf(existing?.custom != null) }
+    val form = remember { CustomCycleForm(existing?.custom) }
     val color = goalColor(colorIdx)
-    val weekOrMonth = type != GoalType.CHALLENGE && (period == Period.WEEKLY || period == Period.MONTHLY)
-    val freq = if (type == GoalType.CHECK && freqState == 2) 0 else freqState
-    val maxTimes = if (period == Period.MONTHLY) 31 else 7
+    val isCustom = type != GoalType.CHALLENGE && useCustom
+    val intervalCustom = isCustom && form.kind == CustomKind.INTERVAL
+    val weekOrMonth = type != GoalType.CHALLENGE && !isCustom && (period == Period.WEEKLY || period == Period.MONTHLY)
+    // N회 / 요일 / 합계 중 고를 수 있는 경우 (매주·매월, 또는 커스텀 N마다)
+    val hasFreq = weekOrMonth || intervalCustom
+    val freq = when {
+        type == GoalType.CHECK && freqState == 2 -> 0
+        intervalCustom && freqState == 1 -> 0 // N마다에는 요일 지정이 없음
+        else -> freqState
+    }
+    val maxTimes = when {
+        intervalCustom -> 99
+        period == Period.MONTHLY -> 31
+        else -> 7
+    }
     val target = if (type == GoalType.CHECK) 1L else targetText.toLongOrNull() ?: 0L
     val valid = title.isNotBlank() && target > 0 && (type != GoalType.COUNT || target >= 2) &&
-        (!weekOrMonth || freq != 1 || weekdays.isNotEmpty())
-    // 하루 목표를 정하는 방식인가 (매일 / N회 / 요일 지정)
-    val perDayTarget = period == Period.DAILY || (weekOrMonth && freq != 2)
-    val targetWord = if (perDayTarget) "하루" else period.taskLabel
+        (!weekOrMonth || freq != 1 || weekdays.isNotEmpty()) &&
+        (!isCustom || form.build().isValid)
+    // 하루 목표를 정하는 방식인가 (매일 / N회 / 요일 지정 / 커스텀 날짜)
+    val perDayTarget = (!isCustom && period == Period.DAILY) || (hasFreq && freq != 2) || (isCustom && !intervalCustom)
+    val targetWord = if (perDayTarget) "하루" else if (isCustom) "회차" else period.taskLabel
 
     val preview = Goal(
         id = existing?.id ?: 0L,
@@ -109,7 +128,8 @@ fun GoalEditScreen(goalId: Long?, onClose: () -> Unit, initialCategoryId: Long =
         target = target.coerceAtLeast(1),
         unit = if (type == GoalType.VALUE || type == GoalType.CHALLENGE) unit.trim() else "",
         weekdays = if (weekOrMonth && freq == 1) weekdays.toSet() else emptySet(),
-        times = if (weekOrMonth && freq == 0) times.coerceIn(1, maxTimes) else 0,
+        times = if (hasFreq && freq == 0) times.coerceIn(1, maxTimes) else 0,
+        custom = if (isCustom) form.build() else null,
         createdAt = existing?.createdAt ?: LocalDate.now(),
         categoryId = categoryId.takeIf { id -> Store.category(id)?.isCustom == true } ?: 0L,
     )
@@ -184,14 +204,29 @@ fun GoalEditScreen(goalId: Long?, onClose: () -> Unit, initialCategoryId: Long =
 
             if (type != GoalType.CHALLENGE) {
                 Label("반복 주기")
-                ChipRow(Period.entries, period, { it.label }, { period = it }, color = color)
+                // 기본 주기 5개 + 커스텀(null)
+                ChipRow(
+                    Period.entries + listOf<Period?>(null), if (useCustom) null else period,
+                    { it?.label ?: "커스텀" },
+                    { if (it == null) useCustom = true else { useCustom = false; period = it } },
+                    color = color,
+                )
+                if (isCustom) CustomCycleEditor(form, color)
             }
 
-            if (weekOrMonth) {
-                val unitWord = if (period == Period.MONTHLY) "한 달" else "일주일"
+            if (hasFreq) {
+                val unitWord = when {
+                    intervalCustom -> "한 회차"
+                    period == Period.MONTHLY -> "한 달"
+                    else -> "일주일"
+                }
                 Label("반복 방식")
                 ChipRow(
-                    if (type == GoalType.CHECK) listOf(0, 1) else listOf(0, 1, 2), freq,
+                    when {
+                        intervalCustom -> if (type == GoalType.CHECK) listOf(0) else listOf(0, 2)
+                        type == GoalType.CHECK -> listOf(0, 1)
+                        else -> listOf(0, 1, 2)
+                    }, freq,
                     { when (it) { 0 -> "N회"; 1 -> "요일 지정"; else -> "기간 합계" } },
                     { freqState = it }, color = color,
                 )

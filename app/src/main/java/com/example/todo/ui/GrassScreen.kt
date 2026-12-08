@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.todo.data.Cycle
 import com.example.todo.data.Goal
 import com.example.todo.data.Period
 import com.example.todo.data.Store
@@ -94,7 +95,7 @@ fun GrassScreen(contentPadding: PaddingValues, onOpenGoal: (Long) -> Unit) {
         if (Store.goals.isNotEmpty()) {
             item { Text("목표별 잔디", fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.padding(top = 4.dp)) }
         }
-        items(Store.goals.sortedBy { if (it.isChallenge) 9 else it.period.ordinal }, key = { it.id }) { g ->
+        items(Store.goals.sortedBy { if (it.isChallenge) 9 else if (it.custom != null) 8 else it.period.ordinal }, key = { it.id }) { g ->
             GoalGrassCard(g, today, Modifier.clickable { onOpenGoal(g.id) })
         }
     }
@@ -126,17 +127,18 @@ fun GoalGrassCard(g: Goal, today: LocalDate, modifier: Modifier = Modifier) {
                 level = { Store.goalDayLevel(g, it) },
             )
         } else {
-            PeriodStrip(g, today, recentCount(g.period))
+            PeriodStrip(g, today, recentCount(g.cycle))
         }
     }
 }
 
-fun recentCount(p: Period): Int = when (p) {
+fun recentCount(p: Cycle): Int = when (p) {
     Period.DAILY -> 30
     Period.WEEKLY -> 20
     Period.MONTHLY -> 12
     Period.HALF_YEAR -> 6
     Period.YEARLY -> 6
+    else -> 12
 }
 
 @Composable

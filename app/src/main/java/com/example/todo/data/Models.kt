@@ -2,9 +2,37 @@ package com.example.todo.data
 
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.MonthDay
+import java.time.temporal.ChronoUnit
 
-/** 반복 주기. 목표(습관)와 할 일 카테고리 모두 이 단위로 묶인다. */
-enum class Period(val label: String, val unit: String, val taskLabel: String, val prevLabel: String) {
+/**
+ * 반복 주기의 공통 동작. 기본 주기(Period)와 사용자 커스텀 주기(CustomCycle)가 구현한다.
+ * 하나의 '기간'은 start(d) 부터 next(start) 전날까지.
+ */
+interface Cycle {
+    val label: String
+    /** 연속 기록 단위 (예: 일, 주, 회) */
+    val unit: String
+    /** 현재 기간을 부르는 말 (예: 이번 주) */
+    val taskLabel: String
+    /** 직전 기간을 부르는 말 (예: 지난주) */
+    val prevLabel: String
+    fun start(d: LocalDate): LocalDate
+    fun next(start: LocalDate): LocalDate
+    fun prev(start: LocalDate): LocalDate
+    fun end(d: LocalDate): LocalDate = next(start(d)).minusDays(1)
+    fun rangeLabel(d: LocalDate): String
+    /** 잔디 칸 아래에 붙는 짧은 라벨 */
+    fun shortLabel(start: LocalDate): String
+}
+
+/** 기본 반복 주기 */
+enum class Period(
+    override val label: String,
+    override val unit: String,
+    override val taskLabel: String,
+    override val prevLabel: String,
+) : Cycle {
     DAILY("매일", "일", "오늘", "어제"),
     WEEKLY("매주", "주", "이번 주", "지난주"),
     MONTHLY("매월", "달", "이번 달", "지난달"),
@@ -12,7 +40,7 @@ enum class Period(val label: String, val unit: String, val taskLabel: String, va
     YEARLY("매년", "년", "올해", "작년");
 
     /** d 가 속한 기간의 시작일 (주는 일요일 시작) */
-    fun start(d: LocalDate): LocalDate = when (this) {
+    override fun start(d: LocalDate): LocalDate = when (this) {
         DAILY -> d
         WEEKLY -> d.minusDays((d.dayOfWeek.value % 7).toLong())
         MONTHLY -> d.withDayOfMonth(1)
@@ -20,7 +48,7 @@ enum class Period(val label: String, val unit: String, val taskLabel: String, va
         YEARLY -> LocalDate.of(d.year, 1, 1)
     }
 
-    fun next(start: LocalDate): LocalDate = when (this) {
+    override fun next(start: LocalDate): LocalDate = when (this) {
         DAILY -> start.plusDays(1)
         WEEKLY -> start.plusWeeks(1)
         MONTHLY -> start.plusMonths(1)
@@ -28,7 +56,7 @@ enum class Period(val label: String, val unit: String, val taskLabel: String, va
         YEARLY -> start.plusYears(1)
     }
 
-    fun prev(start: LocalDate): LocalDate = when (this) {
+    override fun prev(start: LocalDate): LocalDate = when (this) {
         DAILY -> start.minusDays(1)
         WEEKLY -> start.minusWeeks(1)
         MONTHLY -> start.minusMonths(1)
@@ -36,9 +64,7 @@ enum class Period(val label: String, val unit: String, val taskLabel: String, va
         YEARLY -> start.minusYears(1)
     }
 
-    fun end(d: LocalDate): LocalDate = next(start(d)).minusDays(1)
-
-    fun rangeLabel(d: LocalDate): String {
+    override fun rangeLabel(d: LocalDate): String {
         val s = start(d)
         return when (this) {
             DAILY -> "${s.monthValue}월 ${s.dayOfMonth}일 (${s.dayOfWeek.ko()})"
@@ -52,8 +78,7 @@ enum class Period(val label: String, val unit: String, val taskLabel: String, va
         }
     }
 
-    /** 잔디 칸 아래에 붙는 짧은 라벨 */
-    fun shortLabel(start: LocalDate): String = when (this) {
+    override fun shortLabel(start: LocalDate): String = when (this) {
         DAILY -> "${start.dayOfMonth}"
         WEEKLY -> "${start.monthValue}/${start.dayOfMonth}"
         MONTHLY -> "${start.monthValue}월"
@@ -62,6 +87,132 @@ enum class Period(val label: String, val unit: String, val taskLabel: String, va
     }
 }
 
+/** 커스텀 반복 종류 */
+enum class CustomKind { INTERVAL, MONTH_DAYS, YEAR_DATES }
+
+/** 매월 날짜에서 '말일'을 나타내는 값 */
+const val LAST_DAY = 32
+
+/**
+ * 사용자 커스텀 반복.
+ * - INTERVAL: anchor 부터 every 개의 unit(DAILY/WEEKLY/MONTHLY/YEARLY)마다. 예) 2주마다, 3개월마다
+ * - MONTH_DAYS: 매월 지정 날짜 (LAST_DAY = 말일, 31일처럼 없는 날은 그 달 말일)
+ * - YEAR_DATES: 매년 지정 날짜 (2/29 는 평년에 2/28)
+ * MONTH_DAYS / YEAR_DATES 의 기간은 '지정한 날 ~ 다음 지정일 전날'.
+ */
+data class CustomCycle(
+    val kind: CustomKind,
+    val every: Int = 1,
+    val unitPeriod: Period = Period.WEEKLY,
+    val anchor: LocalDate = LocalDate.now(),
+    val monthDays: Set<Int> = emptySet(),
+    val yearDates: List<MonthDay> = emptyList(),
+) : Cycle {
+
+    private val unitWord: String
+        get() = when (unitPeriod) {
+            Period.DAILY -> "일"
+            Period.WEEKLY -> "주"
+            Period.MONTHLY -> "개월"
+            else -> "년"
+        }
+
+    override val label: String
+        get() = when (kind) {
+            CustomKind.INTERVAL -> "${every}${unitWord}마다"
+            CustomKind.MONTH_DAYS -> "매월 " + monthDays.sorted().joinToString("·") { if (it == LAST_DAY) "말일" else "${it}일" }
+            CustomKind.YEAR_DATES -> "매년 " + yearDates.sorted().joinToString("·") { "${it.monthValue}/${it.dayOfMonth}" }
+        }
+    override val unit: String get() = "회"
+    override val taskLabel: String get() = "이번 회차"
+    override val prevLabel: String get() = "지난 회차"
+
+    val isValid: Boolean
+        get() = when (kind) {
+            CustomKind.INTERVAL -> every >= 1 && unitPeriod in INTERVAL_UNITS
+            CustomKind.MONTH_DAYS -> monthDays.isNotEmpty()
+            CustomKind.YEAR_DATES -> yearDates.isNotEmpty()
+        }
+
+    /** 그 날이 지정일인가 (날짜 지정형에서만 의미 있음) */
+    fun matches(d: LocalDate): Boolean = kind != CustomKind.INTERVAL && start(d) == d
+
+    private fun monthOccurrences(year: Int, month: Int): List<LocalDate> {
+        val first = LocalDate.of(year, month, 1)
+        val len = first.lengthOfMonth()
+        return monthDays.map { first.withDayOfMonth(if (it == LAST_DAY) len else it.coerceAtMost(len)) }
+            .distinct().sorted()
+    }
+
+    private fun yearOccurrences(year: Int): List<LocalDate> =
+        yearDates.map { md -> md.atYear(year) }.distinct().sorted()
+
+    private fun unitsBetween(from: LocalDate, to: LocalDate): Long = when (unitPeriod) {
+        Period.DAILY -> ChronoUnit.DAYS.between(from, to)
+        Period.WEEKLY -> Math.floorDiv(ChronoUnit.DAYS.between(from, to), 7L)
+        Period.MONTHLY -> (to.year * 12L + to.monthValue) - (from.year * 12L + from.monthValue)
+        else -> (to.year - from.year).toLong()
+    }
+
+    private fun plusUnits(d: LocalDate, n: Long): LocalDate = when (unitPeriod) {
+        Period.DAILY -> d.plusDays(n)
+        Period.WEEKLY -> d.plusWeeks(n)
+        Period.MONTHLY -> d.plusMonths(n)
+        else -> d.plusYears(n)
+    }
+
+    override fun start(d: LocalDate): LocalDate = if (!isValid) d else when (kind) {
+        CustomKind.INTERVAL -> {
+            val a0 = unitPeriod.start(anchor)
+            val k = Math.floorDiv(unitsBetween(a0, unitPeriod.start(d)), every.toLong())
+            plusUnits(a0, k * every)
+        }
+        CustomKind.MONTH_DAYS -> {
+            var ym = d.withDayOfMonth(1)
+            var found: LocalDate? = monthOccurrences(ym.year, ym.monthValue).lastOrNull { !it.isAfter(d) }
+            while (found == null) {
+                ym = ym.minusMonths(1)
+                found = monthOccurrences(ym.year, ym.monthValue).lastOrNull()
+            }
+            found
+        }
+        CustomKind.YEAR_DATES ->
+            yearOccurrences(d.year).lastOrNull { !it.isAfter(d) } ?: yearOccurrences(d.year - 1).last()
+    }
+
+    override fun next(start: LocalDate): LocalDate = if (!isValid) start.plusDays(1) else when (kind) {
+        CustomKind.INTERVAL -> plusUnits(start, every.toLong())
+        CustomKind.MONTH_DAYS -> {
+            var ym = start.withDayOfMonth(1)
+            var found: LocalDate? = monthOccurrences(ym.year, ym.monthValue).firstOrNull { it.isAfter(start) }
+            while (found == null) {
+                ym = ym.plusMonths(1)
+                found = monthOccurrences(ym.year, ym.monthValue).firstOrNull()
+            }
+            found
+        }
+        CustomKind.YEAR_DATES ->
+            yearOccurrences(start.year).firstOrNull { it.isAfter(start) } ?: yearOccurrences(start.year + 1).first()
+    }
+
+    override fun prev(start: LocalDate): LocalDate = if (!isValid) start.minusDays(1) else when (kind) {
+        CustomKind.INTERVAL -> plusUnits(start, -every.toLong())
+        else -> start(start.minusDays(1))
+    }
+
+    override fun rangeLabel(d: LocalDate): String {
+        val s = start(d)
+        val e = end(d)
+        fun fmt(x: LocalDate) = if (x.year == LocalDate.now().year) "${x.monthValue}/${x.dayOfMonth}" else "${x.year}.${x.monthValue}.${x.dayOfMonth}"
+        return if (s == e) "${s.monthValue}월 ${s.dayOfMonth}일" else "${fmt(s)} ~ ${fmt(e)}"
+    }
+
+    override fun shortLabel(start: LocalDate): String = "${start.monthValue}/${start.dayOfMonth}"
+
+    companion object {
+        val INTERVAL_UNITS = listOf(Period.DAILY, Period.WEEKLY, Period.MONTHLY, Period.YEARLY)
+    }
+}
 fun DayOfWeek.ko(): String = "월화수목금토일"[value - 1].toString()
 
 enum class GoalType(val label: String, val desc: String, val example: String, val emoji: String) {
@@ -102,6 +253,8 @@ enum class ScheduleMode {
     TIMES,
     /** 기간 합계: 기간 동안의 기록 합이 목표 이상 (반년/매년, 또는 매주/매월 합계) */
     TOTAL,
+    /** 커스텀 날짜 지정(매월/매년 날짜): 지정일마다 하루 단위로 평가 */
+    DATES,
     /** 챌린지: 날짜 무관 전체 누적 */
     ALL,
 }
@@ -125,14 +278,23 @@ data class Goal(
     val createdAt: LocalDate = LocalDate.now(),
     /** 카테고리 id. 0 = 없음 */
     val categoryId: Long = 0L,
-    /** 매주/매월 N회. 0 이면 N회 방식이 아님 */
+    /** 매주/매월(또는 N마다) N회. 0 이면 N회 방식이 아님 */
     val times: Int = 0,
+    /** 커스텀 반복. null 이면 period(기본 주기) 사용 */
+    val custom: CustomCycle? = null,
 ) {
+    /** 실제로 쓰는 반복 주기 */
+    val cycle: Cycle get() = custom ?: period
     val isChallenge: Boolean get() = type == GoalType.CHALLENGE
 
     val mode: ScheduleMode
         get() = when {
             isChallenge -> ScheduleMode.ALL
+            custom != null -> when {
+                custom.kind != CustomKind.INTERVAL -> ScheduleMode.DATES
+                times > 0 -> ScheduleMode.TIMES
+                else -> ScheduleMode.TOTAL
+            }
             period == Period.DAILY -> ScheduleMode.DAY
             period == Period.WEEKLY || period == Period.MONTHLY -> when {
                 weekdays.isNotEmpty() -> ScheduleMode.WEEKDAYS
@@ -143,22 +305,31 @@ data class Goal(
         }
 
     /** 하루 단위로 평가하는 목표인가 (매일, 요일 지정) */
-    val isPerDay: Boolean get() = mode == ScheduleMode.DAY || mode == ScheduleMode.WEEKDAYS
+    val isPerDay: Boolean get() = mode == ScheduleMode.DAY || mode == ScheduleMode.WEEKDAYS || mode == ScheduleMode.DATES
 
     /** 기록 단위로 환산한 목표량 */
     val goalAmount: Long get() = if (type == GoalType.TIMER) target * 60 else target
 
-    fun scheduledOn(d: LocalDate): Boolean =
-        mode != ScheduleMode.WEEKDAYS || d.dayOfWeek.value in weekdays
+    fun scheduledOn(d: LocalDate): Boolean = when (mode) {
+        ScheduleMode.WEEKDAYS -> d.dayOfWeek.value in weekdays
+        ScheduleMode.DATES -> custom?.matches(d) == true
+        else -> true
+    }
 
-    private val periodWord: String get() = if (period == Period.MONTHLY) "월" else "주"
+    private val periodWord: String
+        get() = when {
+            custom != null -> custom.label
+            period == Period.MONTHLY -> "월"
+            else -> "주"
+        }
 
     fun scheduleLabel(): String = when (mode) {
         ScheduleMode.ALL -> "챌린지"
         ScheduleMode.DAY -> "매일"
         ScheduleMode.WEEKDAYS -> "${period.label} " + sortedWeekdays().joinToString("·") { DayOfWeek.of(it).ko() }
         ScheduleMode.TIMES -> "$periodWord ${times}${if (type == GoalType.CHECK) "회" else "일"}"
-        ScheduleMode.TOTAL -> period.label
+        ScheduleMode.TOTAL -> cycle.label
+        ScheduleMode.DATES -> cycle.label
     }
 
     /** 일요일부터 정렬 */
@@ -183,7 +354,7 @@ data class Goal(
         return when {
             type == GoalType.CHECK || type == GoalType.CHALLENGE -> base
             mode == ScheduleMode.TIMES -> "하루 $base"
-            mode == ScheduleMode.TOTAL && period != Period.DAILY -> "합계 $base"
+            mode == ScheduleMode.TOTAL -> "합계 $base"
             else -> base
         }
     }
@@ -198,9 +369,14 @@ data class TaskCategory(
     val name: String,
     val period: Period?,
     val colorIndex: Int = 0,
+    /** 커스텀 반복. 있으면 period 보다 우선 */
+    val custom: CustomCycle? = null,
 ) {
-    val isCustom: Boolean get() = period == null
-    val periodLabel: String get() = period?.let { "${it.label} 반복" } ?: "주기 없음"
+    /** 실제 반복 주기. null 이면 주기 없음 */
+    val cycle: Cycle? get() = custom ?: period
+    /** 주기 없는 카테고리인가 (목표도 담을 수 있음) */
+    val isCustom: Boolean get() = cycle == null
+    val periodLabel: String get() = cycle?.let { "${it.label} 반복" } ?: "주기 없음"
 }
 
 /** 주기 없는 카테고리의 할 일이 쓰는 고정 시작일 */

@@ -12,6 +12,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.time.LocalDate
+import java.time.MonthDay
 
 /**
  * 앱 전체 상태 + JSON 파일 저장소.
@@ -36,7 +37,6 @@ object Store {
     private var version by mutableIntStateOf(0)
     private var cacheVersion = -1
     private var scoreCache: Map<LocalDate, Int> = emptyMap()
-    private val expectedByDow = IntArray(8)
 
     fun init(context: Context) {
         if (file != null) return
@@ -97,9 +97,9 @@ object Store {
      * 하루 단위: 그날 기록 / N회: 하루 목표를 채운 날 수 / 합계: 기간 합 / 챌린지: 전체 합
      */
     fun progress(g: Goal, d: LocalDate): Long = when (g.mode) {
-        ScheduleMode.DAY, ScheduleMode.WEEKDAYS -> countOn(g.id, d)
-        ScheduleMode.TIMES -> doneDaysIn(g, g.period.start(d), g.period.end(d))
-        ScheduleMode.TOTAL -> sumIn(g, g.period.start(d), g.period.end(d))
+        ScheduleMode.DAY, ScheduleMode.WEEKDAYS, ScheduleMode.DATES -> countOn(g.id, d)
+        ScheduleMode.TIMES -> doneDaysIn(g, g.cycle.start(d), g.cycle.end(d))
+        ScheduleMode.TOTAL -> sumIn(g, g.cycle.start(d), g.cycle.end(d))
         ScheduleMode.ALL -> records[g.id].orEmpty().values.sum()
     }
 
@@ -111,7 +111,7 @@ object Store {
     fun progressLabel(g: Goal, d: LocalDate): String {
         val p = progress(g, d)
         return if (g.mode == ScheduleMode.TIMES) {
-            val word = if (g.period == Period.MONTHLY) "이번 달" else "이번 주"
+            val word = g.cycle.taskLabel
             val today = if (g.type == GoalType.CHECK) "" else "오늘 ${g.fmt(countOn(g.id, d))} · "
             "$today$word $p/${g.times}${if (g.type == GoalType.CHECK) "회" else "일"}"
         } else g.fmt(p)
@@ -142,7 +142,7 @@ object Store {
     fun minus(g: Goal, d: LocalDate) {
         val target = if (countOn(g.id, d) > 0) d
         else if (g.mode == ScheduleMode.TOTAL) records[g.id].orEmpty().keys
-            .filter { !it.isBefore(g.period.start(d)) && !it.isAfter(g.period.end(d)) }
+            .filter { !it.isBefore(g.cycle.start(d)) && !it.isAfter(g.cycle.end(d)) }
             .maxOrNull()
         else null
         target ?: return
@@ -162,8 +162,8 @@ object Store {
     }
 
     private fun clearPeriod(g: Goal, d: LocalDate) {
-        val s = g.period.start(d)
-        val e = g.period.end(d)
+        val s = g.cycle.start(d)
+        val e = g.cycle.end(d)
         val m = records[g.id].orEmpty().filterKeys { it.isBefore(s) || it.isAfter(e) }
         if (m.isEmpty()) records.remove(g.id) else records[g.id] = m
     }
@@ -195,7 +195,7 @@ object Store {
     /** 연속 기록. 하루 단위 목표는 예정된 날 기준(일), 나머지는 기간 기준. 진행 중인 오늘/이번 기간은 미달성이어도 끊지 않는다. */
     fun streak(g: Goal, today: LocalDate): Int {
         if (g.isChallenge) return 0
-        val step = if (g.isPerDay) Period.DAILY else g.period
+        val step: Cycle = if (g.isPerDay) Period.DAILY else g.cycle
         val floor = step.start(g.createdAt)
         var s = step.start(today)
         if (!isDone(g, s)) s = step.prev(s)
@@ -209,13 +209,13 @@ object Store {
         return n
     }
 
-    fun streakUnit(g: Goal): String = if (g.isPerDay) "일" else g.period.unit
+    fun streakUnit(g: Goal): String = if (g.isPerDay) "일" else g.cycle.unit
 
     /** 달성한 날(하루 단위) 또는 기간의 총 개수 */
     fun totalDone(g: Goal, today: LocalDate): Int {
         if (g.isChallenge) return if (isDone(g, today)) 1 else 0
         if (g.isPerDay) return records[g.id].orEmpty().count { (d, v) -> v >= g.goalAmount && g.scheduledOn(d) }
-        val p = g.period
+        val p = g.cycle
         val floor = p.start(g.createdAt)
         var s = p.start(today)
         var n = 0
@@ -235,11 +235,7 @@ object Store {
         val m = HashMap<LocalDate, Int>()
         records.values.forEach { days -> days.forEach { (d, a) -> if (a > 0) m[d] = (m[d] ?: 0) + 1 } }
         tasks.forEach { t -> if (t.done && t.doneAt != null) m[t.doneAt] = (m[t.doneAt] ?: 0) + 1 }
-        for (dow in 1..7) {
-            expectedByDow[dow] = goals.count {
-                it.mode == ScheduleMode.DAY || (it.mode == ScheduleMode.WEEKDAYS && dow in it.weekdays)
-            }
-        }
+
         scoreCache = m
         cacheVersion = v
     }
@@ -254,7 +250,7 @@ object Store {
     fun dayLevel(d: LocalDate): Int {
         val score = dayScore(d)
         if (score == 0) return 0
-        val r = score.toFloat() / expectedByDow[d.dayOfWeek.value].coerceAtLeast(1)
+        val r = score.toFloat() / goals.count { it.isPerDay && it.scheduledOn(d) }.coerceAtLeast(1)
         return ratioLevel(r)
     }
 
@@ -292,15 +288,15 @@ object Store {
         if (idx >= 0) {
             val old = categories[idx]
             categories[idx] = cat
-            if (old.period != cat.period) {
+            if (old.cycle != cat.cycle) {
                 // 주기가 바뀌면 기존 할 일을 새 주기의 기간에 맞춰 정렬
-                val p = cat.period
+                val p = cat.cycle
                 tasks.indices.forEach { i ->
                     val t = tasks[i]
                     if (t.categoryId == cat.id) {
                         val s = when {
                             p == null -> NO_PERIOD
-                            old.period == null -> p.start(LocalDate.now())
+                            old.cycle == null -> p.start(LocalDate.now())
                             else -> p.start(t.start)
                         }
                         tasks[i] = t.copy(start = s)
@@ -338,13 +334,13 @@ object Store {
 
     /** 매일 주기 카테고리의 그날 할 일 (달력용) */
     fun dailyTasksFor(d: LocalDate): List<Task> {
-        val ids = categories.filter { it.period == Period.DAILY }.map { it.id }.toSet()
+        val ids = categories.filter { it.cycle == Period.DAILY }.map { it.id }.toSet()
         return tasks.filter { it.categoryId in ids && it.start == d }
     }
 
     fun addTask(title: String, categoryId: Long, anchor: LocalDate) {
         val cat = category(categoryId) ?: return
-        tasks.add(Task(newId(), title.trim(), categoryId, cat.period?.start(anchor) ?: NO_PERIOD))
+        tasks.add(Task(newId(), title.trim(), categoryId, cat.cycle?.start(anchor) ?: NO_PERIOD))
         save()
     }
 
@@ -363,7 +359,7 @@ object Store {
 
     /** 이전 기간들에 있던 할 일 중 현재 기간에 없는 것 (제목 기준 중복 제거, 최근 것 우선) */
     fun copyCandidates(categoryId: Long, start: LocalDate): List<Task> {
-        if (category(categoryId)?.period == null) return emptyList()
+        if (category(categoryId)?.cycle == null) return emptyList()
         val existing = tasksFor(categoryId, start).map { it.title.trim() }.toSet()
         return tasks
             .filter { it.categoryId == categoryId && it.start.isBefore(start) && it.title.trim() !in existing }
@@ -398,6 +394,7 @@ object Store {
                     put("created", g.createdAt.toString())
                     put("cat", g.categoryId)
                     put("times", g.times)
+                    g.custom?.let { put("custom", customToJson(it)) }
                 })
             }
         })
@@ -405,6 +402,7 @@ object Store {
             categories.forEach { c ->
                 put(JSONObject().apply {
                     put("id", c.id); put("name", c.name); put("period", c.period?.name ?: ""); put("color", c.colorIndex)
+                    c.custom?.let { put("custom", customToJson(it)) }
                 })
             }
         })
@@ -438,6 +436,33 @@ object Store {
             tmp.delete()
         }
     }
+
+    private fun customToJson(c: CustomCycle) = JSONObject().apply {
+        put("kind", c.kind.name)
+        put("every", c.every)
+        put("unit", c.unitPeriod.name)
+        put("anchor", c.anchor.toString())
+        put("days", JSONArray(c.monthDays.toList()))
+        put("dates", JSONArray(c.yearDates.map { "%02d-%02d".format(it.monthValue, it.dayOfMonth) }))
+    }
+
+    private fun customFromJson(o: JSONObject): CustomCycle? = runCatching {
+        val days = o.optJSONArray("days")
+        val dates = o.optJSONArray("dates")
+        CustomCycle(
+            kind = CustomKind.valueOf(o.getString("kind")),
+            every = o.optInt("every", 1),
+            unitPeriod = Period.valueOf(o.optString("unit", "WEEKLY")),
+            anchor = LocalDate.parse(o.optString("anchor", LocalDate.now().toString())),
+            monthDays = buildSet { if (days != null) for (i in 0 until days.length()) add(days.getInt(i)) },
+            yearDates = buildList {
+                if (dates != null) for (i in 0 until dates.length()) {
+                    val (m, d) = dates.getString(i).split('-').map(String::toInt)
+                    add(MonthDay.of(m, d))
+                }
+            },
+        )
+    }.getOrNull()?.takeIf { it.isValid }
 
     private fun load() {
         val f = file ?: return
@@ -484,6 +509,7 @@ object Store {
                             times = times,
                             createdAt = LocalDate.parse(o.getString("created")),
                             categoryId = o.optLong("cat", 0L),
+                            custom = o.optJSONObject("custom")?.let(::customFromJson),
                         )
                     )
                 }
@@ -492,7 +518,11 @@ object Store {
                 for (i in 0 until arr.length()) {
                     val o = arr.getJSONObject(i)
                     categories.add(
-                        TaskCategory(o.getLong("id"), o.getString("name"), o.optString("period", "").takeIf { it.isNotEmpty() }?.let(Period::valueOf), o.optInt("color"))
+                        TaskCategory(
+                            o.getLong("id"), o.getString("name"),
+                            o.optString("period", "").takeIf { it.isNotEmpty() }?.let(Period::valueOf), o.optInt("color"),
+                            o.optJSONObject("custom")?.let(::customFromJson),
+                        )
                     )
                 }
             }

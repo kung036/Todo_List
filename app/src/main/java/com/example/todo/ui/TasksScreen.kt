@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.todo.data.Cycle
 import com.example.todo.data.NO_PERIOD
 import com.example.todo.data.Period
 import com.example.todo.data.Store
@@ -65,8 +66,9 @@ fun TasksScreen(contentPadding: PaddingValues, onManageCategories: () -> Unit, o
     var input by rememberSaveable { mutableStateOf("") }
     var showCopy by remember { mutableStateOf(false) }
     // 주기 없는 카테고리는 기간 이동 없이 하나의 목록
-    val custom = cat?.period == null
-    val period = cat?.period ?: Period.DAILY
+    val cyc: Cycle? = cat?.cycle
+    val custom = cyc == null
+    val period: Cycle = cyc ?: Period.DAILY
     val start = if (custom) NO_PERIOD else period.start(anchor)
     val isCurrent = custom || start == period.start(LocalDate.now())
     val catGoals = if (cat != null && custom) Store.goalsIn(cat.id) else emptyList()
@@ -236,7 +238,7 @@ private fun TaskRow(t: Task) {
 /** 이전 기간 할 일을 골라서 현재 기간으로 복사 */
 @Composable
 private fun CopyDialog(cat: TaskCategory, start: LocalDate, candidates: List<Task>, onDismiss: () -> Unit) {
-    val period = cat.period ?: return
+    val period = cat.cycle ?: return
     val prevStart = period.prev(start)
     // 바로 이전 기간 것은 기본 선택
     var picked by remember { mutableStateOf(candidates.filter { it.start == prevStart }.map { it.id }.toSet()) }
@@ -384,29 +386,46 @@ fun CategoryScreen(onClose: () -> Unit) {
 @Composable
 private fun CategoryDialog(initial: TaskCategory, onDismiss: () -> Unit) {
     var name by remember { mutableStateOf(initial.name) }
-    var period by remember { mutableStateOf(initial.period) }
+    // -1 = 주기 없음, 0..4 = 기본 주기, 5 = 커스텀
+    var code by remember {
+        mutableStateOf(if (initial.custom != null) 5 else initial.period?.ordinal ?: -1)
+    }
+    val form = remember { CustomCycleForm(initial.custom) }
     var color by remember { mutableStateOf(initial.colorIndex) }
+    val newPeriod = if (code in 0..4) Period.entries[code] else null
+    val newCustom = if (code == 5) form.build() else null
+    val newCycle = newCustom ?: newPeriod
+    val valid = name.isNotBlank() && (newCustom == null || newCustom.isValid)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (initial.id == 0L) "카테고리 추가" else "카테고리 수정") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 OutlinedTextField(
                     value = name, onValueChange = { name = it.take(15) },
-                    label = { Text("이름") }, placeholder = { Text("예: 매년, 회사 연간 업무") },
+                    label = { Text("이름") }, placeholder = { Text("예: 매년, 카드값, 회사") },
                     singleLine = true,
                 )
                 Text("반복 주기", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 ChipRow(
-                    listOf<Period?>(null) + Period.entries, period, { it?.label ?: "주기 없음" }, { period = it },
+                    (-1..5).toList(), code,
+                    { when (it) { -1 -> "주기 없음"; 5 -> "커스텀"; else -> Period.entries[it].label } },
+                    { code = it },
                     color = goalColor(color),
                 )
+                if (code == 5) CustomCycleEditor(form, goalColor(color))
                 Text(
-                    if (period == null) "기간 구분 없이 하나의 큰 목록으로 관리해요. 목표도 이 카테고리에 담을 수 있어요."
-                    else "${period!!.label} 새 할 일 목록이 생기고, 이전 기간 할 일을 가져올 수 있어요.",
+                    when {
+                        newCycle == null -> "기간 구분 없이 하나의 큰 목록으로 관리해요. 목표도 이 카테고리에 담을 수 있어요."
+                        newCustom != null -> "지정한 날부터 다음 날짜 전까지가 한 회차예요. 이전 회차 할 일을 가져올 수 있어요."
+                        else -> "${newCycle.label} 새 할 일 목록이 생기고, 이전 기간 할 일을 가져올 수 있어요."
+                    },
                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (initial.id != 0L && period != initial.period) {
+                if (initial.id != 0L && newCycle != initial.cycle) {
                     Text(
                         "주기를 바꾸면 기존 할 일이 새 주기의 기간으로 옮겨져요.",
                         fontSize = 12.sp, color = MaterialTheme.colorScheme.error,
@@ -428,13 +447,11 @@ private fun CategoryDialog(initial: TaskCategory, onDismiss: () -> Unit) {
             }
         },
         confirmButton = {
-            TextButton(enabled = name.isNotBlank(), onClick = {
-                Store.saveCategory(initial.copy(name = name.trim(), period = period, colorIndex = color))
+            TextButton(enabled = valid, onClick = {
+                Store.saveCategory(initial.copy(name = name.trim(), period = newPeriod, custom = newCustom, colorIndex = color))
                 onDismiss()
             }) { Text("저장") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("취소") } },
     )
 }
-
-

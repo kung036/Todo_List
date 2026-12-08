@@ -39,6 +39,7 @@ import java.time.LocalDate
 private fun groupLabel(g: Int) = when (g) {
     -1 -> "전체"
     5 -> "챌린지"
+    6 -> "커스텀"
     else -> Period.entries[g].label
 }
 
@@ -51,11 +52,11 @@ fun GoalsScreen(
 ) {
     // -1 = 전체, 0..4 = Period.ordinal, 5 = 챌린지, 그 외 = 커스텀 카테고리 id
     var filter by rememberSaveable { mutableLongStateOf(-1L) }
-    fun groupOf(g: Goal) = if (g.isChallenge) 5 else g.period.ordinal
+    fun groupOf(g: Goal) = if (g.isChallenge) 5 else if (g.custom != null) 6 else g.period.ordinal
     val inFilter = Store.goals.filter {
         when {
             filter == -1L -> true
-            filter in 0L..5L -> groupOf(it).toLong() == filter
+            filter in 0L..6L -> groupOf(it).toLong() == filter
             else -> it.categoryId == filter
         }
     }
@@ -104,9 +105,10 @@ fun GoalsScreen(
         item { WeekStrip(date, onDateChange) }
         item {
             ChipRow(
-                items = listOf(-1L) + Store.customCategories.map { it.id } + (0L..5L).toList(),
+                items = listOf(-1L) + Store.customCategories.map { it.id } + (0L..5L).toList() +
+                    (if (Store.goals.any { it.custom != null }) listOf(6L) else emptyList()),
                 selected = filter,
-                label = { id -> if (id in -1L..5L) groupLabel(id.toInt()) else "📁 " + (Store.category(id)?.name ?: "") },
+                label = { id -> if (id in -1L..6L) groupLabel(id.toInt()) else "📁 " + (Store.category(id)?.name ?: "") },
                 onSelect = { filter = it },
             )
         }
@@ -131,7 +133,11 @@ fun GoalsScreen(
                         Text(groupLabel(group), fontWeight = FontWeight.Bold, fontSize = 15.sp)
                         Spacer(Modifier.padding(start = 6.dp))
                         Text(
-                            if (group == 5) "날짜 무관 · 누적" else Period.entries[group].rangeLabel(date),
+                            when (group) {
+                                5 -> "날짜 무관 · 누적"
+                                6 -> "직접 정한 반복"
+                                else -> Period.entries[group].rangeLabel(date)
+                            },
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -148,7 +154,7 @@ fun GoalsScreen(
                     Text("오늘은 쉬는 날", fontWeight = FontWeight.Bold, fontSize = 15.sp)
                     Spacer(Modifier.padding(start = 6.dp))
                     Text(
-                        "요일을 지정한 목표", fontSize = 12.sp,
+                        "요일·날짜를 지정한 목표", fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }

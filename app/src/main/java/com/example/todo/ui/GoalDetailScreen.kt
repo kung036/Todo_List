@@ -88,7 +88,7 @@ fun GoalDetailScreen(goalId: Long, onClose: () -> Unit, onEdit: () -> Unit) {
                     } else {
                         Stat("현재 연속", "${Store.streak(goal, today)}${Store.streakUnit(goal)}", Modifier.weight(1f))
                         Stat("총 달성", "${Store.totalDone(goal, today)}${if (goal.isPerDay) "일" else "회"}", Modifier.weight(1f))
-                        Stat(if (goal.isPerDay) "오늘" else goal.period.taskLabel, if (goal.mode == ScheduleMode.TIMES) "$p/${goal.times}" else goal.fmt(p), Modifier.weight(1f))
+                        Stat(if (goal.isPerDay) "오늘" else goal.cycle.taskLabel, if (goal.mode == ScheduleMode.TIMES) "$p/${goal.times}" else goal.fmt(p), Modifier.weight(1f))
                     }
                 }
             }
@@ -98,7 +98,7 @@ fun GoalDetailScreen(goalId: Long, onClose: () -> Unit, onEdit: () -> Unit) {
                 SectionCard {
                     Text("기간별 달성", fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(10.dp))
-                    PeriodStrip(goal, today, recentCount(goal.period))
+                    PeriodStrip(goal, today, recentCount(goal.cycle))
                 }
             }
             SectionCard {

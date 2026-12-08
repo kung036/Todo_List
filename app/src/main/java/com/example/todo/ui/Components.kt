@@ -44,6 +44,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.todo.data.Cycle
 import com.example.todo.data.Goal
 import com.example.todo.data.Period
 import com.example.todo.data.Store
@@ -282,7 +283,7 @@ fun GrassGrid(
 @Composable
 fun PeriodStrip(goal: Goal, today: LocalDate, count: Int) {
     val base = goalColor(goal.colorIndex)
-    val p = goal.period
+    val p: Cycle = goal.cycle
     val starts = buildList {
         var s = p.start(today)
         repeat(count) { add(s); s = p.prev(s) }
