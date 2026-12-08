@@ -2,7 +2,9 @@ package com.example.todo.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -12,11 +14,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -36,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,6 +50,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -303,8 +313,45 @@ private fun CopyDialog(cat: TaskCategory, start: LocalDate, candidates: List<Tas
 /** 할 일 카테고리 관리 화면 */
 @Composable
 fun CategoryScreen(onClose: () -> Unit) {
+    val haptic = LocalHapticFeedback.current
     var editing by remember { mutableStateOf<TaskCategory?>(null) }
     var deleting by remember { mutableStateOf<TaskCategory?>(null) }
+
+    // ≡ 손잡이 드래그로 순서 변경: 끄는 동안은 임시 순서(order)로 보여주고, 놓으면 저장
+    val listState = rememberLazyListState()
+    var order by remember { mutableStateOf<List<Long>?>(null) }
+    var dragId by remember { mutableStateOf<Long?>(null) }
+    var dragOffset by remember { mutableFloatStateOf(0f) }
+    val shown = order?.mapNotNull { Store.category(it) } ?: Store.categories.toList()
+
+    fun endDrag() {
+        order?.let { Store.reorderCategories(it) }
+        order = null; dragId = null; dragOffset = 0f
+    }
+
+    /** 끌고 있는 항목의 가운데가 이웃 항목의 가운데를 넘으면 자리를 바꾼다 */
+    fun trySwap() {
+        val ids = order ?: return
+        val id = dragId ?: return
+        val i = ids.indexOf(id)
+        val visible = listState.layoutInfo.visibleItemsInfo
+        val cur = visible.firstOrNull { it.key == id } ?: return
+        if (cur.index != i) return // 직전 교환이 아직 화면에 반영되지 않음
+        val center = cur.offset + dragOffset + cur.size / 2f
+        if (dragOffset > 0 && i < ids.lastIndex) {
+            val next = visible.firstOrNull { it.key == ids[i + 1] } ?: return
+            if (center > next.offset + next.size / 2f) {
+                order = ids.toMutableList().apply { add(i + 1, removeAt(i)) }
+                dragOffset -= (next.offset + next.size) - (cur.offset + cur.size)
+            }
+        } else if (dragOffset < 0 && i > 0) {
+            val prev = visible.firstOrNull { it.key == ids[i - 1] } ?: return
+            if (center < prev.offset + prev.size / 2f) {
+                order = ids.toMutableList().apply { add(i - 1, removeAt(i)) }
+                dragOffset -= prev.offset - cur.offset
+            }
+        }
+    }
 
     Column(
         Modifier
@@ -317,31 +364,67 @@ fun CategoryScreen(onClose: () -> Unit) {
             Text("할 일 카테고리", fontSize = 20.sp, fontWeight = FontWeight.Bold)
         }
         Text(
-            "주기 있음 — 예) 매년: 연말정산, 건강검진 → 해마다 목록이 새로 생겨요.\n주기 없음 — 예) 건강, 회사 → 목표와 할 일을 기간 상관없이 한곳에 모아요.\n기본 카테고리(매일~매년)는 순서 변경과 숨기기만 할 수 있어요. 스위치를 끄면 할 일 화면에서 숨겨져요.",
+            "주기 있음 — 예) 매년: 연말정산, 건강검진 → 해마다 목록이 새로 생겨요.\n주기 없음 — 예) 건강, 회사 → 목표와 할 일을 기간 상관없이 한곳에 모아요.\n기본 카테고리(매일~매년)는 색상 변경, 순서 변경, 숨기기만 할 수 있어요.\n≡ 를 잡고 끌면 순서가 바뀌고, 스위치를 끄면 할 일 화면에서 숨겨져요.",
             fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 20.dp),
         )
         Spacer(Modifier.height(12.dp))
         LazyColumn(
             Modifier.weight(1f),
+            state = listState,
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            items(Store.categories.toList(), key = { it.id }) { c ->
-                val idx = Store.categories.indexOf(c)
+            items(shown, key = { it.id }) { c ->
+                val dragging = dragId == c.id
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.surface,
-                    shadowElevation = 1.dp,
-                    modifier = Modifier.fillMaxWidth(),
+                    shadowElevation = if (dragging) 8.dp else 1.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (dragging) Modifier
+                                .zIndex(1f)
+                                .graphicsLayer { translationY = dragOffset }
+                            else Modifier.animateItem()
+                        ),
                 ) {
                     Row(
                         Modifier
-                            // 기본 카테고리는 수정 불가
-                            .then(if (c.builtin) Modifier else Modifier.clickable { editing = c })
-                            .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                            // 탭하면 수정 (기본 카테고리는 색상만)
+                            .clickable { editing = c }
+                            .padding(start = 0.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        // ≡ 손잡이(왼쪽): 잡고 위아래로 끌어 순서 변경
+                        Box(
+                            Modifier
+                                .size(44.dp)
+                                .pointerInput(c.id) {
+                                    detectDragGestures(
+                                        onDragStart = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            order = Store.categories.map { it.id }
+                                            dragId = c.id
+                                            dragOffset = 0f
+                                        },
+                                        onDragEnd = { endDrag() },
+                                        onDragCancel = { endDrag() },
+                                        onDrag = { change, amount ->
+                                            change.consume()
+                                            dragOffset += amount.y
+                                            trySwap()
+                                        },
+                                    )
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                "≡", fontSize = 22.sp,
+                                color = if (dragging) goalColor(c.colorIndex) else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                         Row(
                             Modifier
                                 .weight(1f)
@@ -378,8 +461,6 @@ fun CategoryScreen(onClose: () -> Unit) {
                                 )
                             }
                         }
-                        if (idx > 0) ArrowButton("↑") { Store.moveCategory(c.id, -1) }
-                        if (idx < Store.categories.size - 1) ArrowButton("↓") { Store.moveCategory(c.id, 1) }
                         // 켜짐 = 할 일 화면에 보임, 꺼짐 = 숨김
                         Switch(
                             checked = !c.hidden,
@@ -433,12 +514,27 @@ private fun CategoryDialog(initial: TaskCategory, onDismiss: () -> Unit) {
     val valid = name.isNotBlank() && (newCustom == null || newCustom.isValid)
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (initial.id == 0L) "카테고리 추가" else "카테고리 수정") },
+        title = {
+            Text(
+                when {
+                    initial.id == 0L -> "카테고리 추가"
+                    initial.builtin -> "'${initial.name}' 색상 변경"
+                    else -> "카테고리 수정"
+                }
+            )
+        },
         text = {
             Column(
                 Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                if (initial.builtin) {
+                    // 기본 카테고리: 이름·주기는 고정, 색상만 바꿀 수 있음
+                    Text(
+                        "기본 카테고리라 이름과 주기는 바꿀 수 없어요. 색상만 바꿀 수 있어요.",
+                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
                 OutlinedTextField(
                     value = name, onValueChange = { name = it.take(15) },
                     label = { Text("이름") }, placeholder = { Text("예: 매년, 카드값, 회사") },
@@ -466,6 +562,7 @@ private fun CategoryDialog(initial: TaskCategory, onDismiss: () -> Unit) {
                         fontSize = 12.sp, color = MaterialTheme.colorScheme.error,
                     )
                 }
+                }
                 Text("색상", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     (0 until 10).forEach { i ->
@@ -483,7 +580,8 @@ private fun CategoryDialog(initial: TaskCategory, onDismiss: () -> Unit) {
         },
         confirmButton = {
             TextButton(enabled = valid, onClick = {
-                Store.saveCategory(initial.copy(name = name.trim(), period = newPeriod, custom = newCustom, colorIndex = color))
+                if (initial.builtin) Store.setCategoryColor(initial.id, color)
+                else Store.saveCategory(initial.copy(name = name.trim(), period = newPeriod, custom = newCustom, colorIndex = color))
                 onDismiss()
             }) { Text("저장") }
         },

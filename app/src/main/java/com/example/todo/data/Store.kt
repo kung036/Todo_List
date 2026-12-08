@@ -332,6 +332,14 @@ object Store {
         save()
     }
 
+    /** 색상만 변경 (기본 카테고리도 가능) */
+    fun setCategoryColor(id: Long, colorIndex: Int) {
+        val i = categories.indexOfFirst { it.id == id }
+        if (i < 0 || categories[i].colorIndex == colorIndex) return
+        categories[i] = categories[i].copy(colorIndex = colorIndex)
+        save()
+    }
+
     fun toggleCategoryHidden(id: Long) {
         val i = categories.indexOfFirst { it.id == id }
         if (i < 0) return
@@ -342,12 +350,13 @@ object Store {
     /** 할 일 화면에 보이는 카테고리 */
     val visibleCategories: List<TaskCategory> get() = categories.filter { !it.hidden }
 
-    fun moveCategory(id: Long, delta: Int) {
-        val i = categories.indexOfFirst { it.id == id }
-        val j = i + delta
-        if (i < 0 || j !in categories.indices) return
-        val c = categories.removeAt(i)
-        categories.add(j, c)
+    /** 드래그로 정한 순서대로 카테고리를 다시 늘어놓는다 (목록에 없는 건 뒤에 그대로) */
+    fun reorderCategories(ids: List<Long>) {
+        val byId = categories.associateBy { it.id }
+        val sorted = ids.mapNotNull { byId[it] } + categories.filter { it.id !in ids }
+        if (sorted == categories.toList()) return
+        categories.clear()
+        categories.addAll(sorted)
         save()
     }
 
