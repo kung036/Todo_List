@@ -29,6 +29,15 @@ object Store {
     private val records = mutableStateMapOf<Long, Map<LocalDate, Long>>()
 
     // 실행 중인 타이머 (하나만)
+    /** 화면 모드 (설정) */
+    var themeMode by mutableStateOf(ThemeMode.SYSTEM); private set
+
+    fun setTheme(m: ThemeMode) {
+        if (themeMode == m) return
+        themeMode = m
+        save()
+    }
+
     var runningGoalId by mutableLongStateOf(0L); private set
     private var runningSince = 0L
     private var runningDate: LocalDate = LocalDate.now()
@@ -526,6 +535,7 @@ object Store {
                 })
             }
         })
+        if (themeMode != ThemeMode.SYSTEM) root.put("theme", themeMode.name)
         root.put("records", JSONObject().apply {
             records.forEach { (id, days) ->
                 put(id.toString(), JSONObject().apply { days.forEach { (d, v) -> put(d.toString(), v) } })
@@ -695,6 +705,7 @@ object Store {
                 }
                 tmp.forEach { (id, m) -> records[id] = m }
             }
+            themeMode = root.optString("theme", "").let { n -> ThemeMode.entries.firstOrNull { it.name == n } } ?: ThemeMode.SYSTEM
             root.optJSONObject("timer")?.let { t ->
                 runningGoalId = t.getLong("goal")
                 runningSince = t.getLong("since")

@@ -1,7 +1,15 @@
 package com.example.todo.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.MaterialTheme
@@ -18,7 +26,9 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -32,7 +42,7 @@ enum class Tab(val label: String, val emoji: String) {
     CALENDAR("달력", "📅"),
 }
 
-private enum class Mode { MAIN, EDIT, DETAIL, CATEGORIES }
+private enum class Mode { MAIN, EDIT, DETAIL, CATEGORIES, SETTINGS }
 
 @Composable
 fun TodoApp() {
@@ -76,9 +86,35 @@ fun TodoApp() {
             BackHandler { mode = Mode.MAIN }
             CategoryScreen(onClose = { mode = Mode.MAIN })
         }
+        Mode.SETTINGS -> {
+            BackHandler { mode = Mode.MAIN }
+            SettingsScreen(onClose = { mode = Mode.MAIN })
+        }
         Mode.MAIN -> Scaffold(
             modifier = Modifier.fillMaxSize(),
             containerColor = MaterialTheme.colorScheme.background,
+            // 모든 탭 공통 상단 줄: 앱 이름 + 설정(⚙)
+            topBar = {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(start = 20.dp, end = 8.dp, top = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "잔디 플래너", fontWeight = FontWeight.Bold, fontSize = 15.sp,
+                        color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f),
+                    )
+                    Box(
+                        Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .clickable { mode = Mode.SETTINGS },
+                        contentAlignment = Alignment.Center,
+                    ) { Text("⚙", fontSize = 22.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                }
+            },
             bottomBar = {
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                     Tab.entries.forEach { t ->

@@ -401,3 +401,10 @@ data class Task(
 ) {
     val isTop: Boolean get() = parentId == 0L
 }
+
+/** 화면 모드. 기본은 휴대폰 설정을 따른다 */
+enum class ThemeMode(val label: String, val desc: String) {
+    SYSTEM("시스템 설정 따르기", "휴대폰의 다크 모드 설정에 맞춰요"),
+    LIGHT("라이트 모드", "항상 밝은 화면"),
+    DARK("다크 모드", "항상 어두운 화면"),
+}
