@@ -1,0 +1,5 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<!-- ???꾩씠肄?洹몃┝. ?먃룸뫁洹??ш컖?뺤쑝濡??섎젮??蹂댁씠?꾨줉 媛?μ옄由??щ갚???붾떎 -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/ic_launcher_art"
+    android:inset="27%" />
