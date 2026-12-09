@@ -8,6 +8,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -205,9 +206,28 @@ fun ArrowButton(symbol: String, onClick: () -> Unit) {
 /**
  * GitHub 스타일 잔디. 열 = 주(일~토), 행 = 요일.
  * end 가 속한 주까지 weeks 개의 주를 그리고, 처음엔 오른쪽 끝(최근)으로 스크롤된다.
+ * 화면이 넓으면 오른쪽 끝까지 꽉 차도록 주 수를 늘린다.
  */
 @Composable
 fun GrassGrid(
+    end: LocalDate,
+    weeks: Int,
+    base: Color,
+    level: (LocalDate) -> Int,
+    selected: LocalDate? = null,
+    onSelect: ((LocalDate) -> Unit)? = null,
+    cell: Dp = 13.dp,
+    gap: Dp = 3.dp,
+) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // 요일 라벨 칸(약 18dp)을 뺀 너비에 들어가는 주 수
+        val fit = ((maxWidth - 18.dp + gap) / (cell + gap)).toInt()
+        GrassGridBody(end, maxOf(weeks, fit), base, level, selected, onSelect, cell, gap)
+    }
+}
+
+@Composable
+private fun GrassGridBody(
     end: LocalDate,
     weeks: Int,
     base: Color,
@@ -266,7 +286,9 @@ fun GrassGrid(
                     // 월 라벨: 그 주에 1일이 들어있거나 첫 열일 때
                     val m = weekStart.plusDays(6).monthValue
                     if (m != lastMonth && (w == 0 || weekStart.plusDays(6).dayOfMonth <= 7)) {
-                        if (w < weeks - 1 || weeks == 1) {
+                        // 첫 열 라벨은 바로 뒤(2열 안)에 다음 달이 시작하면 겹치므로 생략
+                        val crowded = w == 0 && weeks > 2 && first.plusWeeks(2).plusDays(6).monthValue != m
+                        if ((w < weeks - 1 || weeks == 1) && !crowded) {
                             drawText(measurer, "${m}월", Offset(w * stepPx, 0f), labelStyle)
                         }
                         lastMonth = m

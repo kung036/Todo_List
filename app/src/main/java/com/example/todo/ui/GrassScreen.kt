@@ -114,11 +114,20 @@ fun GoalGrassCard(g: Goal, today: LocalDate, modifier: Modifier = Modifier) {
                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Text(
-                if (g.isChallenge) "${(Store.progress(g, today) * 100 / g.goalAmount).coerceAtMost(100)}%"
-                else "🔥 ${Store.streak(g, today)}${Store.streakUnit(g)}",
-                fontWeight = FontWeight.Bold, color = goalColor(g.colorIndex),
-            )
+            if (g.isChallenge) {
+                Text(
+                    "${(Store.progress(g, today) * 100 / g.goalAmount).coerceAtMost(100)}%",
+                    fontWeight = FontWeight.Bold, color = goalColor(g.colorIndex),
+                )
+            } else {
+                // 올해 달성 수 / 올해 할 수 있는 수 (예: 매일 120/365, 매주 30/52)
+                val (done, total) = Store.yearStat(g, today.year)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("${today.year}년", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.width(6.dp))
+                    Text("$done/$total", fontWeight = FontWeight.Bold, color = goalColor(g.colorIndex))
+                }
+            }
         }
         Spacer(Modifier.height(12.dp))
         if (g.isPerDay || g.isChallenge) {

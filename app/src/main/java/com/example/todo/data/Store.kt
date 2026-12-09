@@ -246,6 +246,39 @@ object Store {
         return n
     }
 
+
+    /**
+     * 올해(1/1~12/31) 달성 수와 올해 할 수 있는 최대 수.
+     * 하루 단위 목표: 올해 예정된 날 수(매일이면 365), 나머지: 올해 시작하는 기간 수(매주 52, 매월 12 …)
+     */
+    fun yearStat(g: Goal, year: Int): Pair<Int, Int> {
+        val first = LocalDate.of(year, 1, 1)
+        val last = LocalDate.of(year, 12, 31)
+        if (g.isPerDay) {
+            var done = 0
+            var total = 0
+            var d = first
+            while (!d.isAfter(last)) {
+                if (g.scheduledOn(d)) {
+                    total++
+                    if ((records[g.id]?.get(d) ?: 0L) >= g.goalAmount) done++
+                }
+                d = d.plusDays(1)
+            }
+            return done to total
+        }
+        val p = g.cycle
+        var s = p.start(last)
+        var done = 0
+        var total = 0
+        var guard = 0
+        while (!s.isBefore(first) && guard++ < 1000) {
+            total++
+            if (isDone(g, s)) done++
+            s = p.prev(s)
+        }
+        return done to total
+    }
     // ================= 잔디 =================
 
     private fun ensureCache() {
