@@ -1,5 +1,6 @@
 package com.example.todo.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,6 +31,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -259,22 +261,6 @@ fun TasksScreen(contentPadding: PaddingValues) {
                         fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else {
-                    if (candidates.isNotEmpty()) {
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    "못 끝낸 할 일 ${candidates.size}개를 가져올 수 있어요",
-                                    modifier = Modifier.weight(1f), fontSize = 13.sp,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                )
-                                TextButton(onClick = { showCopy = true }) { Text("가져오기", fontWeight = FontWeight.Bold) }
-                            }
-                        }
-                    }
                     var topFocused by remember { mutableStateOf(false) }
                     Row(
                         Modifier.onGloballyPositioned { fieldRects["top"] = it.boundsInRoot() },
@@ -299,6 +285,25 @@ fun TasksScreen(contentPadding: PaddingValues) {
                         Spacer(Modifier.width(8.dp))
                         Button(onClick = ::submit, enabled = input.isNotBlank(), shape = RoundedCornerShape(14.dp)) {
                             Text("추가")
+                        }
+                        Spacer(Modifier.width(6.dp))
+                        // 못 끝낸 할 일 가져오기. 가져올 게 없으면 흐리게
+                        OutlinedButton(
+                            onClick = { showCopy = true },
+                            enabled = candidates.isNotEmpty(),
+                            shape = RoundedCornerShape(14.dp),
+                            // 눈에 띄는 선 테두리 (가져올 게 없으면 흐린 선)
+                            border = BorderStroke(
+                                1.5.dp,
+                                if (candidates.isNotEmpty()) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.outline,
+                            ),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                        ) {
+                            Text(
+                                if (candidates.isEmpty()) "가져오기" else "가져오기 ${candidates.size}",
+                                fontWeight = FontWeight.Bold, fontSize = 13.sp,
+                            )
                         }
                     }
                 }
