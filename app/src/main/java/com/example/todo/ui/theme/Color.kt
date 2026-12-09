@@ -2,12 +2,12 @@ package com.example.todo.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-val Grass = Color(0xFF3A6FE0)
+val Grass = Color(0xFF6F9CEB) // 파스텔 파랑
 val GrassDark = Color(0xFF82A8FF)
 
 /** 목표에 지정할 수 있는 색상 */
 val GoalColors = listOf(
-    Color(0xFF3A6FE0), // 파랑
+    Color(0xFF6F9CEB), // 파랑 (파스텔)
     Color(0xFF2BA39A), // 청록
     Color(0xFF2F9E55), // 초록
     Color(0xFF6E5BD6), // 남색

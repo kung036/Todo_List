@@ -84,7 +84,7 @@ fun CalendarScreen(
                             "$c", modifier = Modifier.weight(1f), textAlign = TextAlign.Center, fontSize = 12.sp,
                             color = when (i) {
                                 0 -> Color(0xFFD9534F)
-                                6 -> Color(0xFF4C7EF3)
+                                6 -> Color(0xFF6F9CEB)
                                 else -> MaterialTheme.colorScheme.onSurfaceVariant
                             },
                         )

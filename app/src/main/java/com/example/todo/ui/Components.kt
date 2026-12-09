@@ -163,7 +163,7 @@ fun WeekStrip(selected: LocalDate, onSelect: (LocalDate) -> Unit) {
                         color = when {
                             isSel -> Color.White
                             i == 0 -> Color(0xFFD9534F)
-                            i == 6 -> Color(0xFF4C7EF3)
+                            i == 6 -> Color(0xFF6F9CEB)
                             else -> MaterialTheme.colorScheme.onSurfaceVariant
                         },
                     )
