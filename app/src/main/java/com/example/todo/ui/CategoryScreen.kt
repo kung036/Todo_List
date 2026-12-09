@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.todo.data.Store
 import com.example.todo.data.Category
+import com.example.todo.ui.theme.GoalColors
 import com.example.todo.ui.theme.goalColor
 import java.time.LocalDate
 
@@ -299,16 +300,23 @@ private fun CategoryDialog(initial: Category, onDismiss: () -> Unit) {
                 )
                 }
                 Text("색상", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    (0 until 10).forEach { i ->
-                        Spacer(
-                            Modifier
-                                .weight(1f)
-                                .height(if (i == color) 26.dp else 18.dp)
-                                .clip(RoundedCornerShape(50))
-                                .background(goalColor(i))
-                                .clickable { color = i }
-                        )
+                // 목표와 같은 색 목록을 한 줄에 10개씩
+                GoalColors.indices.chunked(10).forEach { row ->
+                    Row(
+                        Modifier.height(28.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        row.forEach { i ->
+                            Spacer(
+                                Modifier
+                                    .weight(1f)
+                                    .height(if (i == color) 26.dp else 18.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(goalColor(i))
+                                    .clickable { color = i }
+                            )
+                        }
                     }
                 }
             }

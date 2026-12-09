@@ -317,24 +317,25 @@ fun GoalEditScreen(goalId: Long?, onClose: () -> Unit) {
             }
 
             Label("색상")
-            GoalColors.indices.chunked(5).forEach { row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            // 한 줄에 10개씩 2줄 (좁은 정사각형 칸)
+            GoalColors.indices.chunked(10).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     row.forEach { i ->
                         Box(
                             Modifier
                                 .weight(1f)
-                                .height(40.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                                .aspectRatio(1f)
+                                .clip(RoundedCornerShape(8.dp))
                                 .background(GoalColors[i])
                                 .then(
                                     if (i == colorIdx) Modifier.border(
-                                        3.dp, MaterialTheme.colorScheme.onSurface, RoundedCornerShape(12.dp)
+                                        2.5.dp, MaterialTheme.colorScheme.onSurface, RoundedCornerShape(8.dp)
                                     ) else Modifier
                                 )
                                 .clickable { colorIdx = i },
                             contentAlignment = Alignment.Center,
                         ) {
-                            if (i == colorIdx) Text("✓", color = Color.White, fontWeight = FontWeight.Bold)
+                            if (i == colorIdx) Text("✓", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                         }
                     }
                 }
