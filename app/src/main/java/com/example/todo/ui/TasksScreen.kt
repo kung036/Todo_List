@@ -220,16 +220,31 @@ fun TasksScreen(contentPadding: PaddingValues) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("할 일", fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { date = today }) {
+                        Text("오늘", fontWeight = FontWeight.Bold)
+                    }
                     TextButton(onClick = { editMode = !editMode }) {
                         Text(if (editMode) "완료" else "편집", fontWeight = FontWeight.Bold)
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     ArrowButton("‹") { date = date.minusDays(1) }
-                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    // 날짜·완료 수는 항상 둥근 테두리 상자. 오늘이면 배경색을 채우고 날짜를 파란색으로
+                    val isToday = date == today
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .padding(horizontal = 8.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(if (isToday) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                            .border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(16.dp))
+                            .padding(vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
                         Text(
-                            "${date.monthValue}월 ${date.dayOfMonth}일 (${date.dayOfWeek.ko()})" + if (date == today) " · 오늘" else "",
+                            "${shortDate(date)} ${date.dayOfWeek.ko()}",
                             fontWeight = FontWeight.Bold, fontSize = 17.sp,
+                            color = if (date == today) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                         )
                         Text(
                             if (tops.isEmpty()) "할 일이 없어요" else "$doneCount / ${tops.size} 완료",
@@ -237,18 +252,6 @@ fun TasksScreen(contentPadding: PaddingValues) {
                         )
                     }
                     ArrowButton("›") { date = date.plusDays(1) }
-                }
-                if (date != today) {
-                    Text(
-                        "오늘로 돌아가기",
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { date = today }
-                            .padding(4.dp),
-                        textAlign = TextAlign.Center,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontSize = 13.sp,
-                    )
                 }
                 if (editMode) {
                     Text(
