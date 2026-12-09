@@ -1,4 +1,4 @@
-# 잔디 플래너
+# \`\`TODO\`\`
 
 갤럭시(Android)용 목표·할 일 관리 앱. Kotlin + Jetpack Compose.
 

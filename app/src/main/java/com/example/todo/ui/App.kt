@@ -103,7 +103,7 @@ fun TodoApp() {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        "잔디 플래너", fontWeight = FontWeight.Bold, fontSize = 15.sp,
+                        "``TODO``", fontWeight = FontWeight.Bold, fontSize = 15.sp,
                         color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f),
                     )
                     Box(
