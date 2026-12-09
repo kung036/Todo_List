@@ -139,11 +139,18 @@ fun WeekStrip(selected: LocalDate, onSelect: (LocalDate) -> Unit) {
             for (i in 0..6) {
                 val d = start.plusDays(i.toLong())
                 val isSel = d == selected
+                val isToday = d == today
                 val level = Store.dayLevel(d)
                 Column(
                     Modifier
                         .clip(RoundedCornerShape(14.dp))
                         .background(if (isSel) primary else Color.Transparent)
+                        // 오늘 표시: 선택되지 않았을 때 테두리
+                        .border(
+                            if (isToday && !isSel) 1.5.dp else 0.dp,
+                            if (isToday && !isSel) primary else Color.Transparent,
+                            RoundedCornerShape(14.dp),
+                        )
                         .clickable { onSelect(d) }
                         .padding(horizontal = 8.dp, vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -162,7 +169,7 @@ fun WeekStrip(selected: LocalDate, onSelect: (LocalDate) -> Unit) {
                         "${d.dayOfMonth}",
                         fontSize = 16.sp,
                         fontWeight = if (d == today || isSel) FontWeight.Bold else FontWeight.Normal,
-                        color = if (isSel) Color.White else MaterialTheme.colorScheme.onSurface,
+                        color = if (isSel) Color.White else if (isToday) primary else MaterialTheme.colorScheme.onSurface,
                     )
                     Spacer(Modifier.height(3.dp))
                     Box(
@@ -342,3 +349,6 @@ fun GrassLegend(base: Color) {
         Text("많음", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
+
+/** 날짜 표기 YYYY.MM.DD */
+fun shortDate(d: LocalDate) = "%04d.%02d.%02d".format(d.year, d.monthValue, d.dayOfMonth)

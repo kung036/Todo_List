@@ -90,9 +90,6 @@ val TaskHighlights = listOf(
 
 private fun highlightColor(i: Int) = TaskHighlights[i.mod(TaskHighlights.size)].copy(alpha = 0.45f)
 
-/** 생성일·체크일 표시: YYYY.MM.DD */
-private fun shortDate(d: LocalDate) = "%04d.%02d.%02d".format(d.year, d.monthValue, d.dayOfMonth)
-
 /** 화면에 그릴 한 줄 */
 private data class TaskLine(val task: Task, val depth: Int)
 

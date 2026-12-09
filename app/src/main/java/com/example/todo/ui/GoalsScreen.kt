@@ -101,18 +101,16 @@ fun GoalsScreen(
         item {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    "${date.monthValue}월 ${date.dayOfMonth}일",
-                    fontSize = 32.sp, fontWeight = FontWeight.ExtraBold,
-                )
-                Text(
-                    "${date.dayOfWeek.ko()}요일" + if (date == LocalDate.now()) " · 오늘" else "",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    "${shortDate(date)} ${date.dayOfWeek.ko()}",
+                    fontSize = 30.sp, fontWeight = FontWeight.ExtraBold,
                 )
                 Spacer(Modifier.height(8.dp))
+                // 누르면 오늘로 이동
                 Box(
                     Modifier
                         .clip(RoundedCornerShape(50))
                         .background(MaterialTheme.colorScheme.primaryContainer)
+                        .clickable { onDateChange(LocalDate.now()) }
                         .padding(horizontal = 14.dp, vertical = 6.dp)
                 ) {
                     Text(
