@@ -19,7 +19,11 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -131,12 +135,13 @@ private fun SunMoonToggle(dark: Boolean, enabled: Boolean, onToggle: () -> Unit)
             .clickable(enabled = enabled, onClick = onToggle),
     ) {
         // 반대편 자리에 흐린 아이콘 (눌렀을 때 바뀔 모드)
-        Text(
-            if (dark) "☀️" else "🌙", fontSize = 14.sp,
+        Icon(
+            if (dark) Icons.Outlined.LightMode else Icons.Outlined.DarkMode, contentDescription = null,
+            tint = Color.White.copy(alpha = 0.7f),
             modifier = Modifier
                 .align(if (dark) Alignment.CenterStart else Alignment.CenterEnd)
-                .padding(horizontal = 10.dp),
-            color = Color.White.copy(alpha = 0.6f),
+                .padding(horizontal = 10.dp)
+                .size(16.dp),
         )
         Box(
             Modifier
@@ -146,6 +151,12 @@ private fun SunMoonToggle(dark: Boolean, enabled: Boolean, onToggle: () -> Unit)
                 .clip(CircleShape)
                 .background(if (dark) Color(0xFF2E3B60) else Color.White),
             contentAlignment = Alignment.Center,
-        ) { Text(if (dark) "🌙" else "☀️", fontSize = 18.sp) }
+        ) {
+            Icon(
+                if (dark) Icons.Outlined.DarkMode else Icons.Outlined.LightMode, contentDescription = null,
+                tint = if (dark) Color(0xFFD6E2FF) else Color(0xFFF2A93B),
+                modifier = Modifier.size(20.dp),
+            )
+        }
     }
 }

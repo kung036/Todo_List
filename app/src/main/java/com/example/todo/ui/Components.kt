@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -86,7 +87,9 @@ fun GoalIcon(goal: Goal, size: Dp = 46.dp) {
             .background(c.copy(alpha = 0.16f)),
         contentAlignment = Alignment.Center,
     ) {
-        Text(goal.icon, fontSize = (size.value * 0.5f).sp)
+        val v = goalIconVector(goal.icon)
+        if (v != null) Icon(v, contentDescription = null, tint = c, modifier = Modifier.size(size * 0.52f))
+        else Text(goal.icon, fontSize = (size.value * 0.5f).sp)
     }
 }
 

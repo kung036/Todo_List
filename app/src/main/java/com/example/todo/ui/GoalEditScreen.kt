@@ -24,6 +24,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.TrackChanges
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -355,7 +358,13 @@ fun GoalEditScreen(goalId: Long?, onClose: () -> Unit) {
                                 )
                                 .clickable { icon = e },
                             contentAlignment = Alignment.Center,
-                        ) { Text(e, fontSize = 24.sp) }
+                        ) {
+                            Icon(
+                                goalIconVector(e) ?: Icons.Outlined.TrackChanges, contentDescription = null,
+                                tint = if (on) color else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -397,7 +406,7 @@ private fun TypeCard(t: GoalType, selected: Boolean, color: Color, onClick: () -
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(t.emoji, fontSize = 26.sp)
+        Icon(t.icon, contentDescription = null, tint = color, modifier = Modifier.size(28.dp))
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(t.label, fontWeight = FontWeight.Bold, fontSize = 16.sp)

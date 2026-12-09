@@ -12,7 +12,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Checklist
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.TrackChanges
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -31,16 +38,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.LocalDate
 
-enum class Tab(val label: String, val emoji: String) {
-    GOALS("목표", "🎯"),
-    TASKS("할 일", "📝"),
-    GRASS("잔디", "🌱"),
-    CALENDAR("달력", "📅"),
+enum class Tab(val label: String, val icon: ImageVector) {
+    GOALS("목표", Icons.Outlined.TrackChanges),
+    TASKS("할 일", Icons.Outlined.Checklist),
+    GRASS("잔디", Icons.Outlined.GridView),
+    CALENDAR("달력", Icons.Outlined.CalendarMonth),
 }
 
 private enum class Mode { MAIN, EDIT, DETAIL, CATEGORIES, SETTINGS }
@@ -115,7 +123,7 @@ fun TodoApp() {
                             .clip(CircleShape)
                             .clickable { mode = Mode.SETTINGS },
                         contentAlignment = Alignment.Center,
-                    ) { Text("⚙", fontSize = 22.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    ) { Icon(Icons.Outlined.Settings, contentDescription = "설정", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
             },
             bottomBar = {
@@ -124,7 +132,7 @@ fun TodoApp() {
                         NavigationBarItem(
                             selected = tab == t,
                             onClick = { tab = t },
-                            icon = { Text(t.emoji, fontSize = 20.sp) },
+                            icon = { Icon(t.icon, contentDescription = t.label) },
                             label = { Text(t.label, fontWeight = if (tab == t) FontWeight.Bold else FontWeight.Normal) },
                             colors = NavigationBarItemDefaults.colors(
                                 indicatorColor = MaterialTheme.colorScheme.primaryContainer,
