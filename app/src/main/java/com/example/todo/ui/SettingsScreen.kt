@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
@@ -89,18 +90,23 @@ fun SettingsScreen(onClose: () -> Unit) {
                         )
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+                    // 시스템 설정을 따르는 동안은 흐리게 하고 바꿀 수 없음
                     Row(
-                        Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        Modifier
+                            .alpha(if (followSystem) 0.4f else 1f)
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(if (dark) "다크 모드" else "라이트 모드", fontWeight = FontWeight.SemiBold)
                             Text(
-                                if (followSystem) "누르면 직접 고른 모드로 바뀌어요" else "직접 고른 모드예요",
+                                if (followSystem) "시스템 설정 따르기를 끄면 직접 고를 수 있어요" else "직접 고른 모드예요",
                                 fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        SunMoonToggle(dark) { Store.setTheme(if (dark) ThemeMode.LIGHT else ThemeMode.DARK) }
+                        SunMoonToggle(dark, enabled = !followSystem) {
+                            Store.setTheme(if (dark) ThemeMode.LIGHT else ThemeMode.DARK)
+                        }
                     }
                 }
             }
@@ -110,7 +116,7 @@ fun SettingsScreen(onClose: () -> Unit) {
 
 /** 해(라이트) / 달(다크) 토글 */
 @Composable
-private fun SunMoonToggle(dark: Boolean, onToggle: () -> Unit) {
+private fun SunMoonToggle(dark: Boolean, enabled: Boolean, onToggle: () -> Unit) {
     val trackWidth = 76.dp
     val thumb = 32.dp
     val pad = 4.dp
@@ -122,7 +128,7 @@ private fun SunMoonToggle(dark: Boolean, onToggle: () -> Unit) {
             .height(thumb + pad * 2)
             .clip(RoundedCornerShape(50))
             .background(track)
-            .clickable(onClick = onToggle),
+            .clickable(enabled = enabled, onClick = onToggle),
     ) {
         // 반대편 자리에 흐린 아이콘 (눌렀을 때 바뀔 모드)
         Text(
