@@ -141,19 +141,20 @@ fun WeekStrip(selected: LocalDate, onSelect: (LocalDate) -> Unit) {
                 val d = start.plusDays(i.toLong())
                 val isSel = d == selected
                 val isToday = d == today
-                val level = Store.dayLevel(d)
                 Column(
                     Modifier
+                        // 날짜 자릿수(9, 11)와 상관없이 모든 칸을 같은 크기로
+                        .width(40.dp)
+                        // 선택한 날·오늘 표시 모두 둥근 모양 (오늘은 선택되지 않았을 때 테두리)
+                        // 테두리는 잘라내기 전에 그려야 가장자리가 깎이지 않아 네 변 두께가 같다
+                        .then(
+                            if (isToday && !isSel) Modifier.border(2.dp, primary, RoundedCornerShape(14.dp))
+                            else Modifier
+                        )
                         .clip(RoundedCornerShape(14.dp))
                         .background(if (isSel) primary else Color.Transparent)
-                        // 오늘 표시: 선택되지 않았을 때 테두리
-                        .border(
-                            if (isToday && !isSel) 1.5.dp else 0.dp,
-                            if (isToday && !isSel) primary else Color.Transparent,
-                            RoundedCornerShape(14.dp),
-                        )
                         .clickable { onSelect(d) }
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                        .padding(vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
@@ -171,17 +172,6 @@ fun WeekStrip(selected: LocalDate, onSelect: (LocalDate) -> Unit) {
                         fontSize = 16.sp,
                         fontWeight = if (d == today || isSel) FontWeight.Bold else FontWeight.Normal,
                         color = if (isSel) Color.White else if (isToday) primary else MaterialTheme.colorScheme.onSurface,
-                    )
-                    Spacer(Modifier.height(3.dp))
-                    Box(
-                        Modifier
-                            .size(8.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(
-                                if (isSel && level == 0) Color.White.copy(alpha = 0.35f)
-                                else if (isSel) Color.White
-                                else levelColor(level, primary)
-                            )
                     )
                 }
             }
