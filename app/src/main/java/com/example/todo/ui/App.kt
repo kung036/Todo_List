@@ -1,6 +1,7 @@
 package com.example.todo.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -98,8 +99,10 @@ fun TodoApp() {
                 Row(
                     Modifier
                         .fillMaxWidth()
+                        // 스크롤해도 아래 내용이 비치지 않도록 배경을 칠한 고정 줄
+                        .background(MaterialTheme.colorScheme.background)
                         .statusBarsPadding()
-                        .padding(start = 20.dp, end = 8.dp, top = 4.dp),
+                        .padding(start = 20.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
