@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -88,7 +89,16 @@ val TaskHighlights = listOf(
     Color(0xFFF06292), // 분홍
     Color(0xFF42A5F5), // 파랑
     Color(0xFFFFA726), // 주황
+    // 추가 (뒤에 붙여 기존 번호 유지)
+    Color(0xFFBA68C8), // 보라
+    Color(0xFF4DD0E1), // 하늘
+    Color(0xFFAED581), // 연두
+    Color(0xFFEF5350), // 빨강
+    Color(0xFFBDBDBD), // 회색
 )
+
+/** 할 일 글자 색으로 고를 수 있는 목표 색 번호 (파랑·청록·초록·남색·보라·분홍·빨강·주황·갈색). 기본 글자색과 비슷한 어두운 색은 뺌 */
+private val TaskTextColors = listOf(0, 1, 2, 3, 4, 5, 6, 7, 17)
 
 private fun highlightColor(i: Int) = TaskHighlights[i.mod(TaskHighlights.size)].copy(alpha = 0.45f)
 
@@ -518,15 +528,13 @@ private fun TaskStyleDialog(initial: Task, onDismiss: () -> Unit) {
                 ) { StyledTitle(preview) }
 
                 Text("글자 색", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Swatch(null, textColor < 0) { textColor = -1 }
-                    GoalColors.indices.take(7).forEach { i -> Swatch(goalColor(i), textColor == i) { textColor = i } }
+                // 없음 + 글씨로 읽기 좋은 9색 → 한 줄
+                SwatchGrid(listOf(null) + TaskTextColors.map { goalColor(it) }, TaskTextColors.indexOf(textColor) + 1) {
+                    textColor = if (it == 0) -1 else TaskTextColors[it - 1]
                 }
                 Text("형광펜", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Swatch(null, highlight < 0) { highlight = -1 }
-                    TaskHighlights.indices.forEach { i -> Swatch(highlightColor(i), highlight == i) { highlight = i } }
-                }
+                // 없음 + 10색 → 한 줄
+                SwatchGrid(listOf(null) + TaskHighlights.indices.map { highlightColor(it) }, highlight + 1) { highlight = it - 1 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("굵게", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     Switch(checked = bold, onCheckedChange = { bold = it })
@@ -545,16 +553,36 @@ private fun TaskStyleDialog(initial: Task, onDismiss: () -> Unit) {
     )
 }
 
+/**
+ * 색 고르기 칸 묶음. 한 줄에 11칸씩, 칸 크기는 창 너비에 맞춰 줄어들어 화면을 넘지 않는다.
+ * selected 는 colors 안의 위치(0 = 첫 칸)
+ */
+@Composable
+private fun SwatchGrid(colors: List<Color?>, selected: Int, onPick: (Int) -> Unit) {
+    val perRow = 11
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        colors.indices.chunked(perRow).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                row.forEach { i ->
+                    Swatch(colors[i], selected == i, Modifier.weight(1f)) { onPick(i) }
+                }
+                // 마지막 줄이 덜 찼으면 빈 칸으로 채워 칸 크기를 맞춘다
+                repeat(perRow - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
 /** 색 고르기 동그라미. color 가 null 이면 '없음' */
 @Composable
-private fun Swatch(color: Color?, selected: Boolean, onClick: () -> Unit) {
+private fun Swatch(color: Color?, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(
-        Modifier
-            .size(28.dp)
+        modifier
+            .aspectRatio(1f)
             .clip(CircleShape)
             .background(color ?: MaterialTheme.colorScheme.surface)
             .border(
-                if (selected) 3.dp else 1.dp,
+                if (selected) 2.5.dp else 1.dp,
                 if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline,
                 CircleShape,
             )
