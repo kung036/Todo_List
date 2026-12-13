@@ -28,6 +28,16 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -367,3 +377,35 @@ fun GrassLegend(base: Color) {
 
 /** 날짜 표기 YYYY.MM.DD */
 fun shortDate(d: LocalDate) = "%04d.%02d.%02d".format(d.year, d.monthValue, d.dayOfMonth)
+
+/**
+ * 날짜가 바뀌면(자정을 넘기거나, 며칠 뒤 앱을 다시 열거나 돌아왔을 때) onNewDay(오늘)을 부른다.
+ * 마지막으로 본 날은 화면 상태에 저장돼, 앱이 정리됐다가 다시 열려도 비교할 수 있다.
+ */
+@Composable
+fun FollowToday(onNewDay: (LocalDate) -> Unit) {
+    var lastSeen by rememberSaveable { mutableStateOf(LocalDate.now()) }
+    val callback by rememberUpdatedState(onNewDay)
+    fun check() {
+        val now = LocalDate.now()
+        if (now != lastSeen) {
+            lastSeen = now
+            callback(now)
+        }
+    }
+    // 앱으로 돌아올 때마다 확인
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        val observer = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) check() }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+    // 켜 둔 채로 자정을 넘길 때
+    LaunchedEffect(Unit) {
+        check()
+        while (true) {
+            delay(30_000)
+            check()
+        }
+    }
+}

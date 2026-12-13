@@ -112,6 +112,8 @@ private data class TaskLine(val task: Task, val depth: Int)
 @Composable
 fun TasksScreen(contentPadding: PaddingValues) {
     var date by rememberSaveable { mutableStateOf(LocalDate.now()) }
+    // 날짜가 바뀌면(자정, 며칠 뒤 다시 열기) 오늘 할 일로
+    FollowToday { date = it }
     var input by rememberSaveable { mutableStateOf("") }
     var editMode by rememberSaveable { mutableStateOf(false) }
     var showCopy by remember { mutableStateOf(false) }

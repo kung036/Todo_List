@@ -27,9 +27,7 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import kotlinx.coroutines.delay
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -62,18 +60,8 @@ fun TodoApp() {
     var editReturnsToDetail by rememberSaveable { mutableStateOf(false) }
     var date by rememberSaveable { mutableStateOf(LocalDate.now()) }
 
-    // 자정이 지나면 '오늘'을 보고 있던 경우 새 날짜로 이동
-    LaunchedEffect(Unit) {
-        var today = LocalDate.now()
-        while (true) {
-            delay(30_000)
-            val now = LocalDate.now()
-            if (now != today) {
-                if (date == today) date = now
-                today = now
-            }
-        }
-    }
+    // 날짜가 바뀌면(자정, 며칠 뒤 다시 열기) 목표·달력 화면을 오늘로
+    FollowToday { date = it }
 
     val openGoal: (Long) -> Unit = { goalId = it; mode = Mode.DETAIL }
 
