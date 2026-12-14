@@ -21,6 +21,7 @@ import java.time.MonthDay
  */
 object Store {
     private var file: File? = null
+    private var appContext: Context? = null
     private var lastId = 0L
 
     val goals = mutableStateListOf<Goal>()
@@ -49,9 +50,11 @@ object Store {
 
     fun init(context: Context) {
         if (file != null) return
+        appContext = context.applicationContext
         file = File(context.filesDir, "todo_data.json")
         load()
         if (ensureDefaultCategories() || migratedOnLoad) save()
+        refreshTimerNotification()
     }
 
     /** 불러오면서 기본 카테고리를 지정·추가해 다시 저장해야 하는가 */
@@ -208,6 +211,30 @@ object Store {
 
     fun elapsedSec(): Long =
         if (runningGoalId == 0L) 0L else ((System.currentTimeMillis() - runningSince) / 1000).coerceAtLeast(0)
+
+    /** 실행 중인 타이머를 시작한 시각(ms) */
+    fun runningStartedAt(): Long = runningSince
+
+    /** 실행 중인 타이머 목표의, 타이머를 시작한 날에 이미 저장된 기록(초) */
+    fun runningDayRecorded(): Long = if (runningGoalId == 0L) 0L else countOn(runningGoalId, runningDate)
+
+    // 알림창 타이머 알림: 내용이 바뀔 때만 다시 띄운다
+    private var notifiedKey: String? = null
+
+    private fun syncTimerNotification() {
+        val ctx = appContext ?: return
+        val g = goal(runningGoalId)
+        val key = if (g == null) "" else "${g.id}|${g.title}|${g.goalAmount}|$runningSince|${runningDayRecorded()}"
+        if (key == notifiedKey) return
+        notifiedKey = key
+        TimerNotification.sync(ctx)
+    }
+
+    /** 알림을 무조건 다시 맞춘다 (알림 권한을 받았을 때, 지운 알림을 앱을 다시 열 때 되살릴 때) */
+    fun refreshTimerNotification() {
+        notifiedKey = null
+        syncTimerNotification()
+    }
 
     // ---------- 통계 ----------
 
@@ -520,6 +547,7 @@ object Store {
 
     private fun save() {
         version++
+        syncTimerNotification()
         val f = file ?: return
         val root = JSONObject()
         root.put("v", 3)

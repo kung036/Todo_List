@@ -1,15 +1,21 @@
 package com.example.todo
 
+import android.Manifest
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import com.example.todo.data.Store
 import com.example.todo.data.ThemeMode
+import com.example.todo.data.TimerNotification
 import com.example.todo.ui.TodoApp
 import com.example.todo.ui.theme.Todo_ListTheme
 
@@ -33,10 +39,25 @@ class MainActivity : ComponentActivity() {
                 )
                 onDispose {}
             }
+            // 타이머를 처음 켤 때 알림 권한을 요청한다 (Android 13+). 허용하면 바로 알림을 띄운다
+            val notifPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+                if (granted) Store.refreshTimerNotification()
+            }
+            LaunchedEffect(Store.runningGoalId) {
+                if (Store.runningGoalId != 0L && !TimerNotification.canPost(this@MainActivity) &&
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                ) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
             Todo_ListTheme(darkTheme = dark) {
                 TodoApp()
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // 사용자가 알림을 밀어서 지웠어도 앱을 다시 열면 되살린다
+        Store.refreshTimerNotification()
     }
 
     private companion object {
