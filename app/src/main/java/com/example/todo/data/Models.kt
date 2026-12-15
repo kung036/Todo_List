@@ -393,6 +393,8 @@ data class Task(
     val createdAt: LocalDate = date,
     /** 이전 날짜에서 가져온 할 일인가 */
     val imported: Boolean = false,
+    /** 가져오기로 복사한 경우 맨 처음 원본의 id. 0 = 원본 */
+    val originId: Long = 0L,
     /** 글자 색 (GoalColors 인덱스, -1 = 기본) */
     val textColor: Int = -1,
     /** 형광펜 (TaskHighlights 인덱스, -1 = 없음) */
@@ -400,6 +402,8 @@ data class Task(
     val bold: Boolean = false,
 ) {
     val isTop: Boolean get() = parentId == 0L
+    /** 가져오기로 이어진 같은 할 일들이 공유하는 키 */
+    val rootId: Long get() = if (originId != 0L) originId else id
 }
 
 /** 화면 모드. 기본은 휴대폰 설정을 따른다 */

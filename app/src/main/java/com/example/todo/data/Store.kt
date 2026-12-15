@@ -518,26 +518,37 @@ object Store {
     }
 
     /**
-     * 가져오기 후보: 이전 날짜의 못 끝낸 상위 할 일 중 이 날에 없는 것.
-     * 같은 이름은 가장 최근 날짜 것만 보고, 그게 아직 못 끝낸 일일 때만 후보로
-     * (예: 12/7에 못 끝내 12/8로 가져와 끝냈다면 12/9에는 후보가 아님)
+     * 가져오기 후보: 이전 날짜의 못 끝낸 상위 할 일 중, 그 뒤로 이 날까지
+     * 다시 가져온(같은 원본) 적도, 같은 이름의 할 일도 없는 것.
+     * 이어진 할 일은 가장 최근 것만 본다
+     * (예: 12/7에 못 끝내 12/8로 가져와 끝냈다면 이름을 바꿨어도 12/9에는 후보가 아님)
      */
     fun copyCandidates(date: LocalDate): List<Task> {
-        val existing = topTasksOn(date).map { it.title.trim() }.toSet()
-        return tasks
-            .filter { it.isTop && it.date.isBefore(date) }
+        val tops = tasks.filter { it.isTop && !it.date.isAfter(date) }
+        // 원본·이름별로 가장 늦은 날짜
+        val latestByRoot = HashMap<Long, LocalDate>()
+        val latestByTitle = HashMap<String, LocalDate>()
+        tops.forEach { t ->
+            latestByRoot.merge(t.rootId, t.date) { a, b -> maxOf(a, b) }
+            latestByTitle.merge(t.title.trim(), t.date) { a, b -> maxOf(a, b) }
+        }
+        return tops
+            .filter { t ->
+                !t.done && t.date.isBefore(date) &&
+                    latestByRoot[t.rootId] == t.date &&
+                    latestByTitle[t.title.trim()] == t.date
+            }
             .sortedByDescending { it.date }
             .distinctBy { it.title.trim() }
-            .filter { !it.done && it.title.trim() !in existing }
     }
 
     /** 상위 할 일을 하위(체크 상태 포함)까지 그대로 복사. 생성일·체크일·서식도 유지 */
     fun copyTasks(list: List<Task>, date: LocalDate) {
         list.forEach { p ->
             val newParent = newId()
-            tasks.add(p.copy(id = newParent, date = date, imported = true))
+            tasks.add(p.copy(id = newParent, date = date, imported = true, originId = p.rootId))
             childrenOf(p.id).forEach { k ->
-                tasks.add(k.copy(id = newId(), date = date, parentId = newParent, imported = true))
+                tasks.add(k.copy(id = newId(), date = date, parentId = newParent, imported = true, originId = k.rootId))
             }
         }
         save()
@@ -590,6 +601,7 @@ object Store {
                     if (t.parentId != 0L) put("parent", t.parentId)
                     if (t.createdAt != t.date) put("created", t.createdAt.toString())
                     if (t.imported) put("imported", true)
+                    if (t.originId != 0L) put("origin", t.originId)
                     if (t.textColor >= 0) put("color", t.textColor)
                     if (t.highlight >= 0) put("hl", t.highlight)
                     if (t.bold) put("bold", true)
@@ -740,6 +752,7 @@ object Store {
                             parentId = o.optLong("parent", 0L),
                             createdAt = o.optString("created", "").takeIf { it.isNotEmpty() }?.let(LocalDate::parse) ?: date,
                             imported = o.optBoolean("imported"),
+                            originId = o.optLong("origin", 0L),
                             textColor = o.optInt("color", -1),
                             highlight = o.optInt("hl", -1),
                             bold = o.optBoolean("bold"),
