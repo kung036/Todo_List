@@ -395,6 +395,8 @@ data class Task(
     val imported: Boolean = false,
     /** 가져오기로 복사한 경우 맨 처음 원본의 id. 0 = 원본 */
     val originId: Long = 0L,
+    /** 더는 안 할 일: 가져오기 후보에서 뺌 (원래 날짜의 기록은 그대로) */
+    val dropped: Boolean = false,
     /** 글자 색 (GoalColors 인덱스, -1 = 기본) */
     val textColor: Int = -1,
     /** 형광펜 (TaskHighlights 인덱스, -1 = 없음) */

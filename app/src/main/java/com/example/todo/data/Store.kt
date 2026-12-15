@@ -534,12 +534,20 @@ object Store {
         }
         return tops
             .filter { t ->
-                !t.done && t.date.isBefore(date) &&
+                !t.done && !t.dropped && t.date.isBefore(date) &&
                     latestByRoot[t.rootId] == t.date &&
                     latestByTitle[t.title.trim()] == t.date
             }
             .sortedByDescending { it.date }
             .distinctBy { it.title.trim() }
+    }
+
+    /** 가져오기 후보에서 빼거나(더는 안 할 일) 되돌린다 */
+    fun setDropped(id: Long, dropped: Boolean) {
+        val i = tasks.indexOfFirst { it.id == id }
+        if (i < 0 || tasks[i].dropped == dropped) return
+        tasks[i] = tasks[i].copy(dropped = dropped)
+        save()
     }
 
     /** 상위 할 일을 하위(체크 상태 포함)까지 그대로 복사. 생성일·체크일·서식도 유지 */
@@ -602,6 +610,7 @@ object Store {
                     if (t.createdAt != t.date) put("created", t.createdAt.toString())
                     if (t.imported) put("imported", true)
                     if (t.originId != 0L) put("origin", t.originId)
+                    if (t.dropped) put("dropped", true)
                     if (t.textColor >= 0) put("color", t.textColor)
                     if (t.highlight >= 0) put("hl", t.highlight)
                     if (t.bold) put("bold", true)
@@ -753,6 +762,7 @@ object Store {
                             createdAt = o.optString("created", "").takeIf { it.isNotEmpty() }?.let(LocalDate::parse) ?: date,
                             imported = o.optBoolean("imported"),
                             originId = o.optLong("origin", 0L),
+                            dropped = o.optBoolean("dropped"),
                             textColor = o.optInt("color", -1),
                             highlight = o.optInt("hl", -1),
                             bold = o.optBoolean("bold"),

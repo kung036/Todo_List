@@ -38,6 +38,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -598,6 +599,8 @@ private fun Swatch(color: Color?, selected: Boolean, modifier: Modifier = Modifi
 private fun CopyDialog(date: LocalDate, candidates: List<Task>, onDismiss: () -> Unit) {
     // 바로 전날 것은 기본 선택
     var picked by remember { mutableStateOf(candidates.filter { it.date == date.minusDays(1) }.map { it.id }.toSet()) }
+    // 방금 후보에서 뺀 할 일 (되돌리기용)
+    var lastDropped by remember { mutableStateOf<Task?>(null) }
     fun label(d: LocalDate) = "${d.monthValue}월 ${d.dayOfMonth}일 (${d.dayOfWeek.ko()})"
 
     AlertDialog(
@@ -612,6 +615,27 @@ private fun CopyDialog(date: LocalDate, candidates: List<Task>, onDismiss: () ->
                 Row {
                     TextButton(onClick = { picked = candidates.map { it.id }.toSet() }) { Text("전체 선택") }
                     TextButton(onClick = { picked = emptySet() }) { Text("선택 해제") }
+                }
+                lastDropped?.let { d ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "'${d.title}'을(를) 목록에서 뺐어요",
+                            Modifier.weight(1f),
+                            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                        TextButton(onClick = {
+                            Store.setDropped(d.id, false)
+                            lastDropped = null
+                        }) { Text("되돌리기") }
+                    }
+                }
+                if (candidates.isEmpty()) {
+                    Text(
+                        "가져올 할 일이 없어요.",
+                        Modifier.padding(vertical = 12.dp),
+                        fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 Column(
                     Modifier
@@ -643,6 +667,12 @@ private fun CopyDialog(date: LocalDate, candidates: List<Task>, onDismiss: () ->
                                     )
                                 }
                             }
+                            // 더는 안 할 일: 가져오기 후보에서 빼기
+                            TextButton(onClick = {
+                                picked = picked - t.id
+                                Store.setDropped(t.id, true)
+                                lastDropped = t
+                            }) { Text("빼기", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                         }
                     }
                 }
