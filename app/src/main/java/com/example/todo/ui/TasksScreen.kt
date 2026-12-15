@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -27,13 +28,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -296,14 +301,22 @@ fun TasksScreen(contentPadding: PaddingValues) {
                             keyboardActions = KeyboardActions(onDone = { submit() }),
                         )
                         Spacer(Modifier.width(8.dp))
-                        Button(onClick = ::submit, enabled = input.isNotBlank(), shape = RoundedCornerShape(14.dp)) {
-                            Text("추가")
+                        // 입력칸과 같은 높이의 정사각형 + 버튼
+                        Button(
+                            onClick = ::submit,
+                            enabled = input.isNotBlank(),
+                            modifier = Modifier.size(OutlinedTextFieldDefaults.MinHeight),
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(0.dp),
+                        ) {
+                            Icon(Icons.Outlined.Add, contentDescription = "추가")
                         }
                         Spacer(Modifier.width(6.dp))
                         // 못 끝낸 할 일 가져오기. 가져올 게 없으면 흐리게
                         OutlinedButton(
                             onClick = { showCopy = true },
                             enabled = candidates.isNotEmpty(),
+                            modifier = Modifier.height(OutlinedTextFieldDefaults.MinHeight),
                             shape = RoundedCornerShape(14.dp),
                             // 눈에 띄는 선 테두리 (가져올 게 없으면 흐린 선)
                             border = BorderStroke(
