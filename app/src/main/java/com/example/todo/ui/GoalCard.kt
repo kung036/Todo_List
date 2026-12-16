@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
@@ -77,8 +78,8 @@ fun GoalCard(
     val btnDone = if (times) dayAmount >= goal.goalAmount else done
     var showInput by remember { mutableStateOf(false) }
 
+    val category = Store.category(goal.categoryId)
     val sub = buildString {
-        Store.category(goal.categoryId)?.let { append("📁 ").append(it.name).append(" · ") }
         append(goal.scheduleLabel())
         append(" · ")
         append(goal.targetLabel())
@@ -102,10 +103,26 @@ fun GoalCard(
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                     color = if (done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                 )
-                Text(
-                    sub, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    // 카테고리: 카테고리 색의 작은 칩
+                    category?.let { cat ->
+                        val catColor = goalColor(cat.colorIndex)
+                        Text(
+                            cat.name, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = catColor,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .widthIn(max = 90.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(catColor.copy(alpha = 0.14f))
+                                .padding(horizontal = 6.dp, vertical = 1.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    Text(
+                        sub, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 if (goal.type != GoalType.CHECK || times) {
                     Spacer(Modifier.height(8.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
