@@ -27,9 +27,9 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
-        <!-- 알림의 '정지' 버튼 -->
+        <!-- 알림의 멈춤·재생 버튼 -->
         <receiver
-                android:name=".data.TimerStopReceiver"
+                android:name=".data.TimerActionReceiver"
                 android:exported="false"/>
     </application>
 

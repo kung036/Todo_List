@@ -42,6 +42,9 @@ object Store {
     var runningGoalId by mutableLongStateOf(0L); private set
     private var runningSince = 0L
     private var runningDate: LocalDate = LocalDate.now()
+    /** 알림창에서 멈춘 타이머: 알림이 남아 있어 다시 재생할 수 있다 (0 = 없음) */
+    var pausedGoalId by mutableLongStateOf(0L); private set
+    private var pausedDate: LocalDate = LocalDate.now()
 
     // 잔디 계산 캐시: 데이터가 바뀔 때마다 version 증가 -> 다음 조회 때 한 번만 재계산
     private var version by mutableIntStateOf(0)
@@ -95,6 +98,7 @@ object Store {
 
     fun deleteGoal(id: Long) {
         if (runningGoalId == id) runningGoalId = 0L
+        if (pausedGoalId == id) pausedGoalId = 0L
         goals.removeAll { it.id == id }
         records.remove(id)
         save()
@@ -194,6 +198,7 @@ object Store {
 
     fun startTimer(g: Goal, d: LocalDate) {
         if (runningGoalId != 0L) stopTimer()
+        pausedGoalId = 0L
         runningGoalId = g.id
         runningSince = System.currentTimeMillis()
         runningDate = d
@@ -208,6 +213,35 @@ object Store {
         if (sec > 0) setAmount(id, runningDate, countOn(id, runningDate) + sec)
         save()
     }
+
+    /** 알림창의 멈춤: 기록은 저장하고, 알림은 재생 버튼과 함께 남긴다 */
+    fun pauseTimer() {
+        val id = runningGoalId
+        if (id == 0L) return
+        // stopTimer() 를 쓰면 중간 저장에서 알림이 지워졌다 다시 뜨므로, 상태를 한 번에 바꾸고 한 번만 저장한다
+        val sec = elapsedSec()
+        runningGoalId = 0L
+        if (sec > 0) setAmount(id, runningDate, countOn(id, runningDate) + sec)
+        pausedGoalId = id
+        pausedDate = runningDate
+        save()
+    }
+
+    /** 알림창의 재생: 멈췄던 목표·날짜로 다시 시작 */
+    fun resumeTimer() {
+        val g = goal(pausedGoalId)
+        if (g == null) dismissPaused() else startTimer(g, pausedDate)
+    }
+
+    /** 멈춘 알림을 치웠을 때 */
+    fun dismissPaused() {
+        if (pausedGoalId == 0L) return
+        pausedGoalId = 0L
+        save()
+    }
+
+    /** 멈춘 타이머 목표의, 그날 저장된 기록(초) */
+    fun pausedDayRecorded(): Long = if (pausedGoalId == 0L) 0L else countOn(pausedGoalId, pausedDate)
 
     fun elapsedSec(): Long =
         if (runningGoalId == 0L) 0L else ((System.currentTimeMillis() - runningSince) / 1000).coerceAtLeast(0)
@@ -224,7 +258,12 @@ object Store {
     private fun syncTimerNotification() {
         val ctx = appContext ?: return
         val g = goal(runningGoalId)
-        val key = if (g == null) "" else "${g.id}|${g.title}|${g.goalAmount}|$runningSince|${runningDayRecorded()}"
+        val p = goal(pausedGoalId)
+        val key = when {
+            g != null -> "${g.id}|${g.title}|${g.goalAmount}|$runningSince|${runningDayRecorded()}"
+            p != null -> "p|${p.id}|${p.title}|${p.goalAmount}|${pausedDayRecorded()}"
+            else -> ""
+        }
         if (key == notifiedKey) return
         notifiedKey = key
         TimerNotification.sync(ctx)
@@ -628,6 +667,11 @@ object Store {
                 put("goal", runningGoalId); put("since", runningSince); put("date", runningDate.toString())
             })
         }
+        if (pausedGoalId != 0L) {
+            root.put("pausedTimer", JSONObject().apply {
+                put("goal", pausedGoalId); put("date", pausedDate.toString())
+            })
+        }
         val text = root.toString()
         val tmp = File(f.parentFile, f.name + ".tmp")
         tmp.writeText(text)
@@ -794,6 +838,10 @@ object Store {
                 runningGoalId = t.getLong("goal")
                 runningSince = t.getLong("since")
                 runningDate = LocalDate.parse(t.getString("date"))
+            }
+            root.optJSONObject("pausedTimer")?.let { t ->
+                pausedGoalId = t.getLong("goal")
+                pausedDate = LocalDate.parse(t.getString("date"))
             }
             lastId = (goals.map { it.id } + tasks.map { it.id } + categories.map { it.id }).maxOrNull() ?: 0L
         }
