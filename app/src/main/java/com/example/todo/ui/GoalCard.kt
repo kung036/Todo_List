@@ -127,7 +127,11 @@ fun GoalCard(
                     Spacer(Modifier.height(8.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         LinearProgressIndicator(
-                            progress = { (progress.toFloat() / target).coerceIn(0f, 1f) },
+                            // 주 N회 + 횟수·시간: 날 수가 아니라 채운 양만큼 차오른다 (주 2회·10회에 오늘 5회 → 25%)
+                            progress = {
+                                if (times && goal.type != GoalType.CHECK) Store.timesFill(goal, date, if (running) elapsed else 0L)
+                                else (progress.toFloat() / target).coerceIn(0f, 1f)
+                            },
                             modifier = Modifier
                                 .weight(1f)
                                 .height(6.dp),

@@ -82,8 +82,10 @@ fun GoalsScreen(
     fun periodDone(g: Goal) = !g.isPerDay && !g.isChallenge && Store.isDone(g, date)
     val scheduled = inFilter.filter { it.scheduledOn(date) }
     val shown = scheduled
-        .filter { !periodDone(it) }
-        .sortedWith(compareBy({ Store.isDone(it, date) }, { it.title }))
+        .filter { !periodDone(it) && !Store.doneToday(it, date) }
+        .sortedBy { it.title }
+    // 오늘 몫을 끝낸 목표(요일 지정·주 N회 포함) -> 아래 '오늘 완료'로 흐리게
+    val doneTodayList = scheduled.filter { !periodDone(it) && Store.doneToday(it, date) }.sortedBy { it.title }
     val achieved = scheduled.filter { periodDone(it) }.sortedBy { it.title }
     // 요일 지정 목표 중 이 날 예정이 아닌 것 -> 아래에 흐리게
     val resting = inFilter.filter { !it.scheduledOn(date) }.sortedBy { it.title }
@@ -151,7 +153,7 @@ fun GoalsScreen(
             item {
                 Text(
                     if (Store.goals.isEmpty()) "아직 목표가 없어요.\n아래 + 버튼으로 첫 목표를 만들어 보세요."
-                    else if (resting.isEmpty() && achieved.isEmpty()) "이 날 해당하는 목표가 없어요."
+                    else if (resting.isEmpty() && achieved.isEmpty() && doneTodayList.isEmpty()) "이 날 해당하는 목표가 없어요."
                     else "오늘 할 목표는 없어요.",
                     modifier = Modifier
                         .fillMaxWidth()
@@ -183,6 +185,24 @@ fun GoalsScreen(
                     }
                 }
                 items(list, key = { it.id }) { g ->
+                    GoalCard(g, date, onOpen = { onOpenGoal(g.id) })
+                }
+            }
+        }
+        if (doneTodayList.isNotEmpty()) {
+            item(key = "h_donetoday") {
+                Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.Bottom) {
+                    Text("오늘 완료", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Spacer(Modifier.padding(start = 6.dp))
+                    Text(
+                        "오늘 할 몫을 끝냈어요", fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            // 버튼은 그대로 둬서 잘못 누른 체크를 되돌릴 수 있게 한다
+            items(doneTodayList, key = { "d${it.id}" }) { g ->
+                Box(Modifier.alpha(0.55f)) {
                     GoalCard(g, date, onOpen = { onOpenGoal(g.id) })
                 }
             }

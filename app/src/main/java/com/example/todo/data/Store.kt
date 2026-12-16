@@ -118,6 +118,24 @@ object Store {
     private fun doneDaysIn(g: Goal, s: LocalDate, e: LocalDate): Long =
         records[g.id].orEmpty().count { (day, v) -> !day.isBefore(s) && !day.isAfter(e) && v >= g.goalAmount }.toLong()
 
+    /** 오늘 할 몫을 끝냈는가. 주 N회처럼 하루 목표가 있는 목표는 그날 하루 목표를 채우면 끝 */
+    fun doneToday(g: Goal, d: LocalDate): Boolean =
+        isDone(g, d) || (g.mode == ScheduleMode.TIMES && dayDone(g, d))
+
+    /**
+     * 주 N회 + 횟수·시간 목표의 진행 바 비율: 기간 동안 날마다 채운 양(하루 목표까지만) / (N × 하루 목표).
+     * 예) 주 2회·하루 10회에 오늘 5회 → 5 / 20 = 25%. extraOnD: d 날에 더할 아직 저장 안 된 양(도는 타이머)
+     */
+    fun timesFill(g: Goal, d: LocalDate, extraOnD: Long = 0L): Float {
+        val s = g.cycle.start(d)
+        val e = g.cycle.end(d)
+        val days = records[g.id].orEmpty().filterKeys { !it.isBefore(s) && !it.isAfter(e) }.toMutableMap()
+        if (extraOnD > 0) days[d] = (days[d] ?: 0L) + extraOnD
+        val filled = days.values.sumOf { minOf(it, g.goalAmount) }
+        val total = g.times.toLong() * g.goalAmount
+        return if (total <= 0) 0f else (filled.toFloat() / total).coerceIn(0f, 1f)
+    }
+
     /**
      * d 기준 진행도. periodTarget 과 짝을 이룬다.
      * 하루 단위: 그날 기록 / N회: 하루 목표를 채운 날 수 / 합계: 기간 합 / 챌린지: 전체 합
