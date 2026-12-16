@@ -228,9 +228,12 @@ fun fmtNum(v: Long): String = String.format("%,d", v)
 fun formatDuration(sec: Long): String {
     val h = sec / 3600
     val m = (sec % 3600) / 60
+    val s = sec % 60
     return when {
         h > 0 && m > 0 -> "${h}시간 ${m}분"
         h > 0 -> "${h}시간"
+        // 1시간 미만은 초까지 (소수점으로 초를 입력할 수 있으므로)
+        m > 0 && s > 0 -> "${m}분 ${s}초"
         m > 0 -> "${m}분"
         else -> "${sec}초"
     }

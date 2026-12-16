@@ -183,8 +183,8 @@ fun AmountDialog(goal: Goal, date: LocalDate, onDismiss: () -> Unit) {
     var text by remember { mutableStateOf("") }
     val isTimer = goal.type == GoalType.TIMER
     val unitLabel = if (isTimer) "분" else goal.unit
-    val value = text.filter { it.isDigit() }.toLongOrNull() ?: 0L
-    val amount = if (isTimer) value * 60 else value
+    // 타이머는 분 단위 소수 입력 (1.5 = 1분 30초)
+    val amount = if (isTimer) Math.round((text.toDoubleOrNull() ?: 0.0) * 60) else text.toLongOrNull() ?: 0L
     val today = Store.countOn(goal.id, date)
 
     AlertDialog(
@@ -203,11 +203,21 @@ fun AmountDialog(goal: Goal, date: LocalDate, onDismiss: () -> Unit) {
                 Spacer(Modifier.height(12.dp))
                 OutlinedTextField(
                     value = text,
-                    onValueChange = { text = it.filter { c -> c.isDigit() }.take(12) },
+                    onValueChange = { v ->
+                        text = if (isTimer) {
+                            // 숫자와 소수점 하나만
+                            val t = v.filter { c -> c.isDigit() || c == '.' }
+                            val i = t.indexOf('.')
+                            (if (i < 0) t else t.substring(0, i + 1) + t.substring(i + 1).replace(".", "")).take(12)
+                        } else v.filter { c -> c.isDigit() }.take(12)
+                    },
                     label = { Text("추가할 양") },
                     suffix = { Text(unitLabel) },
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    keyboardOptions = KeyboardOptions(keyboardType = if (isTimer) KeyboardType.Decimal else KeyboardType.Number),
+                    supportingText = if (isTimer) {
+                        { Text(if (amount > 0) "= ${goal.fmt(amount)}" else "소수점으로 초까지: 1.5 = 1분 30초") }
+                    } else null,
                 )
                 if (today > 0) {
                     TextButton(onClick = { Store.clearDay(goal, date); onDismiss() }) {
