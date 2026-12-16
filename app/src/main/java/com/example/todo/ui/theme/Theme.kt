@@ -1,6 +1,8 @@
 package com.example.todo.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -45,6 +47,8 @@ fun Todo_ListTheme(
     MaterialTheme(
         colorScheme = if (darkTheme) DarkColors else LightColors,
         typography = Typography,
-        content = content
-    )
+    ) {
+        // 패널(Surface) 밖에 놓인 글자도 테마 색을 따르게 (기본값은 검정이라 다크 모드에서 안 보인다)
+        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground, content = content)
+    }
 }
