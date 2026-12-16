@@ -140,7 +140,7 @@ fun GoalCard(
                             SquareButton(if (btnDone) "✓" else "+", filled = btnDone, color = color) { Store.tap(goal, date) }
                         }
                         GoalType.TIMER -> {
-                            SquareButton("✎", filled = false, color = color) { showInput = true }
+                            SquareButton("+", filled = false, color = color) { showInput = true }
                             SquareButton(if (running) "■" else "▶", filled = running || btnDone, color = color) {
                                 if (running) Store.stopTimer() else Store.startTimer(goal, date)
                             }
