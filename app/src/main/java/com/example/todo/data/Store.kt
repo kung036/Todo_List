@@ -89,7 +89,7 @@ object Store {
     fun goal(id: Long): Goal? = goals.firstOrNull { it.id == id }
 
     fun saveGoal(g: Goal): Goal {
-        val goal = if (g.id == 0L) g.copy(id = newId()) else g
+        val goal = styledByCategory(if (g.id == 0L) g.copy(id = newId()) else g)
         val idx = goals.indexOfFirst { it.id == goal.id }
         if (idx >= 0) goals[idx] = goal else goals.add(goal)
         save()
@@ -410,8 +410,26 @@ object Store {
             val old = categories[idx]
             if (old.builtin) return // 기본 카테고리는 setCategoryColor 만 가능
             categories[idx] = cat.copy(hidden = old.hidden)
+            applyCategoryStyle(categories[idx])
         } else categories.add(cat)
         save()
+    }
+
+    /** 카테고리에 담긴 목표는 카테고리의 색·아이콘을 따른다 (아이콘 '없음'이면 목표 아이콘은 그대로) */
+    private fun applyCategoryStyle(c: Category) {
+        goals.indices.forEach { i ->
+            val g = goals[i]
+            if (g.categoryId != c.id || g.ownStyle) return@forEach
+            val styled = g.copy(colorIndex = c.colorIndex, icon = c.icon.ifEmpty { g.icon })
+            if (styled != g) goals[i] = styled
+        }
+    }
+
+    /** 목표 저장 전: 카테고리가 있으면 그 색·아이콘으로 맞춘다 */
+    fun styledByCategory(g: Goal): Goal {
+        if (g.ownStyle) return g
+        val c = category(g.categoryId)?.takeIf { !it.builtin } ?: return g
+        return g.copy(colorIndex = c.colorIndex, icon = c.icon.ifEmpty { g.icon })
     }
 
     /** 직접 만든 카테고리 삭제. 담겨 있던 목표는 '없음'으로 */
@@ -616,6 +634,7 @@ object Store {
                     put("title", g.title)
                     put("color", g.colorIndex)
                     put("icon", g.icon)
+                    if (g.ownStyle) put("ownStyle", true)
                     put("type", g.type.name)
                     put("period", g.period.name)
                     put("target", g.target)
@@ -632,6 +651,7 @@ object Store {
             categories.forEach { c ->
                 put(JSONObject().apply {
                     put("id", c.id); put("name", c.name); put("period", c.period?.name ?: ""); put("color", c.colorIndex)
+                    if (c.icon.isNotEmpty()) put("icon", c.icon)
                     if (c.builtin) put("builtin", true)
                     if (c.hidden) put("hidden", true)
                 })
@@ -754,6 +774,7 @@ object Store {
                             categoryId = o.optLong("cat", 0L),
                             createdAt = LocalDate.parse(o.getString("created")),
                             custom = o.optJSONObject("custom")?.let(::customFromJson),
+                            ownStyle = o.optBoolean("ownStyle"),
                         )
                     )
                 }
@@ -776,6 +797,7 @@ object Store {
                             id, name, if (builtin) p else null, o.optInt("color"),
                             builtin = builtin,
                             hidden = o.optBoolean("hidden"),
+                            icon = o.optString("icon", ""),
                         )
                     )
                 }

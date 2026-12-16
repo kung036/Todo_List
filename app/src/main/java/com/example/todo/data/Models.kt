@@ -282,6 +282,8 @@ data class Goal(
     val times: Int = 0,
     /** 커스텀 반복. null 이면 period(기본 주기) 사용 */
     val custom: CustomCycle? = null,
+    /** 카테고리가 있어도 색·아이콘을 직접 정함 (카테고리 수정에 따라가지 않음) */
+    val ownStyle: Boolean = false,
 ) {
     /** 실제로 쓰는 반복 주기 */
     val cycle: Cycle get() = custom ?: period
@@ -374,6 +376,8 @@ data class Category(
     val builtin: Boolean = false,
     /** 숨김: 목표 탭에서 카테고리와 그 목표를 보이지 않게 함 */
     val hidden: Boolean = false,
+    /** 아이콘 키 (목표 아이콘과 같은 목록). 빈 문자열 = 아이콘 없음 */
+    val icon: String = "",
 )
 
 /**

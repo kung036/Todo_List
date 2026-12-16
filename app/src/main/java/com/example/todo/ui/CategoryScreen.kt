@@ -1,6 +1,11 @@
 package com.example.todo.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.Color
+import com.example.todo.ui.theme.GoalIcons
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -193,14 +198,22 @@ fun CategoryScreen(onClose: () -> Unit) {
                                 .alpha(if (c.hidden) 0.45f else 1f),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Spacer(
-                                Modifier
-                                    .width(10.dp)
-                                    .height(10.dp)
-                                    .clip(RoundedCornerShape(50))
-                                    .background(goalColor(c.colorIndex))
-                            )
-                            Spacer(Modifier.width(12.dp))
+                            // 아이콘을 골랐으면 아이콘, 아니면 색 점
+                            // 같은 폭에 그려서 이름 위치가 줄마다 같게 한다
+                            val mark = goalIconVector(c.icon)
+                            Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) {
+                                if (mark != null) Icon(
+                                    mark, contentDescription = null, tint = goalColor(c.colorIndex),
+                                    modifier = Modifier.size(20.dp),
+                                ) else Spacer(
+                                    Modifier
+                                        .width(10.dp)
+                                        .height(10.dp)
+                                        .clip(RoundedCornerShape(50))
+                                        .background(goalColor(c.colorIndex))
+                                )
+                            }
+                            Spacer(Modifier.width(10.dp))
                             Column {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(c.name, fontWeight = FontWeight.SemiBold)
@@ -265,6 +278,7 @@ fun CategoryScreen(onClose: () -> Unit) {
 private fun CategoryDialog(initial: Category, onDismiss: () -> Unit) {
     var name by remember { mutableStateOf(initial.name) }
     var color by remember { mutableStateOf(initial.colorIndex) }
+    var icon by remember { mutableStateOf(initial.icon) }
     val valid = initial.builtin || name.isNotBlank()
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -295,7 +309,7 @@ private fun CategoryDialog(initial: Category, onDismiss: () -> Unit) {
                     singleLine = true,
                 )
                 Text(
-                    "목표를 만들거나 수정할 때 이 카테고리를 고를 수 있어요.",
+                    "이 카테고리에 담긴 목표는 아래 색상·아이콘을 함께 써요.",
                     fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 }
@@ -319,12 +333,51 @@ private fun CategoryDialog(initial: Category, onDismiss: () -> Unit) {
                         }
                     }
                 }
+                // 아이콘은 직접 만든 카테고리만 (목표가 고를 수 있는 카테고리)
+                if (!initial.builtin) {
+                Text("아이콘", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // 맨 앞은 '없음'(목표마다 직접 고름), 나머지는 목표 아이콘과 같은 목록
+                val c = goalColor(color)
+                (listOf("") + GoalIcons).chunked(8).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        row.forEach { key ->
+                            val on = key == icon
+                            Box(
+                                Modifier
+                                    .weight(1f)
+                                    .aspectRatio(1f)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (on) c.copy(alpha = 0.18f) else Color.Transparent)
+                                    .border(
+                                        if (on) 2.dp else 1.dp,
+                                        if (on) c else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
+                                        RoundedCornerShape(8.dp),
+                                    )
+                                    .clickable { icon = key },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                val v = goalIconVector(key)
+                                if (v != null) Icon(
+                                    v, contentDescription = null,
+                                    tint = if (on) c else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp),
+                                ) else Text(
+                                    "없음", fontSize = 9.sp,
+                                    color = if (on) c else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        // 마지막 줄이 짧으면 빈 칸으로 채워 칸 크기를 맞춘다
+                        repeat(8 - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+                }
             }
         },
         confirmButton = {
             TextButton(enabled = valid, onClick = {
                 if (initial.builtin) Store.setCategoryColor(initial.id, color)
-                else Store.saveCategory(initial.copy(name = name.trim(), colorIndex = color))
+                else Store.saveCategory(initial.copy(name = name.trim(), colorIndex = color, icon = icon))
                 onDismiss()
             }) { Text("저장") }
         },

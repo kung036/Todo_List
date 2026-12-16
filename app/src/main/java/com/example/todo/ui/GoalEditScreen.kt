@@ -39,6 +39,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -98,7 +101,16 @@ fun GoalEditScreen(goalId: Long?, onClose: () -> Unit) {
     // 커스텀 반복 사용 여부와 입력값
     var useCustom by rememberSaveable { mutableStateOf(existing?.custom != null) }
     val form = remember { CustomCycleForm(existing?.custom) }
-    val color = goalColor(colorIdx)
+    // 카테고리를 고르면 색·아이콘은 카테고리를 따른다 (카테고리 아이콘이 '없음'이면 아이콘만 직접 고름)
+    // '직접 고르기'를 체크하면 카테고리가 있어도 직접 정한다
+    var ownStyle by rememberSaveable { mutableStateOf(existing?.ownStyle ?: false) }
+    val selCat = Store.category(categoryId)?.takeIf { !it.builtin }
+    val followCat = selCat != null && !ownStyle
+    val colorLocked = followCat
+    val iconLocked = followCat && selCat!!.icon.isNotEmpty()
+    val effColorIdx = if (followCat) selCat!!.colorIndex else colorIdx
+    val effIcon = if (iconLocked) selCat!!.icon else icon
+    val color = goalColor(effColorIdx)
     val isCustom = type != GoalType.CHALLENGE && useCustom
     val intervalCustom = isCustom && form.kind == CustomKind.INTERVAL
     val weekOrMonth = type != GoalType.CHALLENGE && !isCustom && (period == Period.WEEKLY || period == Period.MONTHLY)
@@ -125,8 +137,8 @@ fun GoalEditScreen(goalId: Long?, onClose: () -> Unit) {
     val preview = Goal(
         id = existing?.id ?: 0L,
         title = title.ifBlank { "목표 이름" },
-        colorIndex = colorIdx,
-        icon = icon,
+        colorIndex = effColorIdx,
+        icon = effIcon,
         type = type,
         period = period,
         target = target.coerceAtLeast(1),
@@ -136,6 +148,7 @@ fun GoalEditScreen(goalId: Long?, onClose: () -> Unit) {
         custom = if (isCustom) form.build() else null,
         categoryId = categoryId.takeIf { id -> Store.category(id)?.builtin == false } ?: 0L,
         createdAt = existing?.createdAt ?: LocalDate.now(),
+        ownStyle = selCat != null && ownStyle,
     )
 
     Column(
@@ -180,8 +193,34 @@ fun GoalEditScreen(goalId: Long?, onClose: () -> Unit) {
             } else {
                 ChipRow(
                     listOf(0L) + userCats.map { it.id }, categoryId,
-                    { id -> Store.category(id)?.name ?: "없음" }, { categoryId = it }, color = color,
+                    { id -> Store.category(id)?.name ?: "없음" },
+                    { id ->
+                        categoryId = id
+                        // 카테고리를 '없음'으로 돌리면 카테고리 색·아이콘을 이어받아 직접 고칠 수 있게 한다
+                        if (id == 0L) { colorIdx = effColorIdx; icon = effIcon }
+                    },
+                    color = color,
                 )
+                if (selCat != null) {
+                    // 체크하면 카테고리와 다른 색·아이콘을 고를 수 있다 (지금 보이는 값에서 시작)
+                    Row(
+                        Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                if (!ownStyle) { colorIdx = effColorIdx; icon = effIcon }
+                                ownStyle = !ownStyle
+                            }
+                            .padding(end = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(
+                            checked = ownStyle, onCheckedChange = null,
+                            colors = CheckboxDefaults.colors(checkedColor = color),
+                            modifier = Modifier.padding(8.dp),
+                        )
+                        Text("색상·아이콘 직접 고르기", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
+                    }
+                }
             }
 
             Label("목표 타입")
@@ -320,9 +359,10 @@ fun GoalEditScreen(goalId: Long?, onClose: () -> Unit) {
             }
 
             Label("색상")
+            if (colorLocked) LockNote("'${selCat!!.name}' 카테고리 색상을 따라요. 위에서 '직접 고르기'를 체크하면 바꿀 수 있어요.")
             // 한 줄에 10개씩 2줄 (좁은 정사각형 칸)
             GoalColors.indices.chunked(10).forEach { row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.fillMaxWidth().alpha(if (colorLocked) 0.45f else 1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     row.forEach { i ->
                         Box(
                             Modifier
@@ -331,24 +371,25 @@ fun GoalEditScreen(goalId: Long?, onClose: () -> Unit) {
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(GoalColors[i])
                                 .then(
-                                    if (i == colorIdx) Modifier.border(
+                                    if (i == effColorIdx) Modifier.border(
                                         2.5.dp, MaterialTheme.colorScheme.onSurface, RoundedCornerShape(8.dp)
                                     ) else Modifier
                                 )
-                                .clickable { colorIdx = i },
+                                .clickable(enabled = !colorLocked) { colorIdx = i },
                             contentAlignment = Alignment.Center,
                         ) {
-                            if (i == colorIdx) Text("✓", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            if (i == effColorIdx) Text("✓", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                         }
                     }
                 }
             }
 
             Label("아이콘")
+            if (iconLocked) LockNote("'${selCat!!.name}' 카테고리 아이콘을 따라요. 위에서 '직접 고르기'를 체크하면 바꿀 수 있어요.")
             GoalIcons.chunked(6).forEach { row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth().alpha(if (iconLocked) 0.45f else 1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     row.forEach { e ->
-                        val on = e == icon
+                        val on = e == effIcon
                         Box(
                             Modifier
                                 .weight(1f)
@@ -360,7 +401,7 @@ fun GoalEditScreen(goalId: Long?, onClose: () -> Unit) {
                                     if (on) color else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
                                     RoundedCornerShape(14.dp),
                                 )
-                                .clickable { icon = e },
+                                .clickable(enabled = !iconLocked) { icon = e },
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
@@ -442,4 +483,10 @@ private fun Label(text: String) {
         fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
+}
+
+/** 카테고리를 따라 고칠 수 없는 칸 아래 안내 */
+@Composable
+private fun LockNote(text: String) {
+    Text(text, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
