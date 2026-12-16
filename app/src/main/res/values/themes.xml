@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.Todo_List" parent="android:Theme.Material.Light.NoActionBar"/>
+    <!-- 알림에서 여는 입력 창: 뒤가 비치고 창만 뜬다 -->
+    <style name="Theme.Todo_List.Input" parent="android:Theme.Translucent.NoTitleBar"/>
 </resources>

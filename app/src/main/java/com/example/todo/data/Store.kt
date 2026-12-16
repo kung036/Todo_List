@@ -39,6 +39,15 @@ object Store {
         save()
     }
 
+    /** 알림창에 오늘 목표·할 일 표시 (설정) */
+    var todayNotif by mutableStateOf(true); private set
+
+    fun setTodayNotification(on: Boolean) {
+        if (todayNotif == on) return
+        todayNotif = on
+        save()
+    }
+
     var runningGoalId by mutableLongStateOf(0L); private set
     private var runningSince = 0L
     private var runningDate: LocalDate = LocalDate.now()
@@ -287,10 +296,28 @@ object Store {
         TimerNotification.sync(ctx)
     }
 
+    // 알림창 오늘 알림: 내용이 바뀔 때만 다시 띄운다
+    private var todayKey: String? = null
+
+    private fun syncTodayNotification() {
+        val ctx = appContext ?: return
+        val key = TodayNotification.key()
+        if (key == todayKey) return
+        todayKey = key
+        TodayNotification.sync(ctx)
+    }
+
+    /** 오늘 알림을 무조건 다시 맞춘다 (앱을 열 때, 알림 버튼을 누른 뒤) */
+    fun refreshTodayNotification() {
+        todayKey = null
+        syncTodayNotification()
+    }
+
     /** 알림을 무조건 다시 맞춘다 (알림 권한을 받았을 때, 지운 알림을 앱을 다시 열 때 되살릴 때) */
     fun refreshTimerNotification() {
         notifiedKey = null
         syncTimerNotification()
+        refreshTodayNotification()
     }
 
     // ---------- 통계 ----------
@@ -651,6 +678,7 @@ object Store {
     private fun save() {
         version++
         syncTimerNotification()
+        syncTodayNotification()
         val f = file ?: return
         val root = JSONObject()
         root.put("v", 3)
@@ -704,6 +732,7 @@ object Store {
             }
         })
         if (themeMode != ThemeMode.SYSTEM) root.put("theme", themeMode.name)
+        if (!todayNotif) root.put("todayNotif", false)
         root.put("records", JSONObject().apply {
             records.forEach { (id, days) ->
                 put(id.toString(), JSONObject().apply { days.forEach { (d, v) -> put(d.toString(), v) } })
@@ -883,6 +912,7 @@ object Store {
                 tmp.forEach { (id, m) -> records[id] = m }
             }
             themeMode = root.optString("theme", "").let { n -> ThemeMode.entries.firstOrNull { it.name == n } } ?: ThemeMode.SYSTEM
+            todayNotif = root.optBoolean("todayNotif", true)
             root.optJSONObject("timer")?.let { t ->
                 runningGoalId = t.getLong("goal")
                 runningSince = t.getLong("since")

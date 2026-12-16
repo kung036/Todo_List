@@ -114,6 +114,32 @@ fun SettingsScreen(onClose: () -> Unit) {
                     }
                 }
             }
+
+            Text(
+                "알림", fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 4.dp, top = 8.dp),
+            )
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surface,
+                shadowElevation = 1.dp,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("알림창에 오늘 목표·할 일", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "알림창에서 보고 바로 체크할 수 있어요",
+                            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(checked = Store.todayNotif, onCheckedChange = { Store.setTodayNotification(it) })
+                }
+            }
         }
     }
 }

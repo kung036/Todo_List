@@ -39,12 +39,12 @@ class MainActivity : ComponentActivity() {
                 )
                 onDispose {}
             }
-            // 타이머를 처음 켤 때 알림 권한을 요청한다 (Android 13+). 허용하면 바로 알림을 띄운다
+            // 타이머를 켜거나 오늘 알림이 켜져 있으면 알림 권한을 요청한다 (Android 13+). 허용하면 바로 알림을 띄운다
             val notifPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
                 if (granted) Store.refreshTimerNotification()
             }
-            LaunchedEffect(Store.runningGoalId) {
-                if (Store.runningGoalId != 0L && !TimerNotification.canPost(this@MainActivity) &&
+            LaunchedEffect(Store.runningGoalId, Store.todayNotif) {
+                if ((Store.runningGoalId != 0L || Store.todayNotif) && !TimerNotification.canPost(this@MainActivity) &&
                     Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                 ) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
             }

@@ -31,6 +31,17 @@
         <receiver
                 android:name=".data.TimerActionReceiver"
                 android:exported="false"/>
+        <!-- 오늘 알림의 + 버튼으로 여는 입력 창 -->
+        <activity
+                android:name=".AmountInputActivity"
+                android:exported="false"
+                android:excludeFromRecents="true"
+                android:taskAffinity=""
+                android:theme="@style/Theme.Todo_List.Input"/>
+        <!-- 오늘 알림의 체크·+1·재생 버튼 -->
+        <receiver
+                android:name=".data.TodayActionReceiver"
+                android:exported="false"/>
     </application>
 
 </manifest>
