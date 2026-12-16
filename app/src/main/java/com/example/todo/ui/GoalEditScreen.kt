@@ -151,6 +151,7 @@ fun GoalEditScreen(goalId: Long?, onClose: () -> Unit) {
             Text(
                 if (existing == null) "새 목표" else "목표 수정",
                 fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground,
             )
         }
         Column(
@@ -240,6 +241,7 @@ fun GoalEditScreen(goalId: Long?, onClose: () -> Unit) {
                         Text(
                             "${times.coerceIn(1, maxTimes)}${if (type == GoalType.CHECK) "회" else "일"}",
                             fontWeight = FontWeight.Bold, fontSize = 20.sp,
+                            color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.padding(horizontal = 20.dp),
                         )
                         SquareButton("+", filled = false, color = color, size = 40) { times = (times + 1).coerceIn(1, maxTimes) }
@@ -284,6 +286,7 @@ fun GoalEditScreen(goalId: Long?, onClose: () -> Unit) {
                         }
                         Text(
                             "${target}회", fontWeight = FontWeight.Bold, fontSize = 20.sp,
+                            color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.padding(horizontal = 20.dp),
                         )
                         SquareButton("+", filled = false, color = color, size = 40) {
@@ -410,7 +413,7 @@ private fun TypeCard(t: GoalType, selected: Boolean, color: Color, onClick: () -
         Icon(t.icon, contentDescription = null, tint = color, modifier = Modifier.size(28.dp))
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(t.label, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Text(t.label, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurface)
             Text(t.desc, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(t.example, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f))
         }
