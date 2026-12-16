@@ -66,6 +66,7 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -275,7 +276,7 @@ fun TasksScreen(contentPadding: PaddingValues) {
                 }
                 if (editMode) {
                     Text(
-                        "≡ 를 끌어 순서를 바꾸고, 할 일을 누르면 이름·글자 색·형광펜·굵게를 바꿀 수 있어요.",
+                        "≡ 를 끌어 순서를 바꾸고, 할 일을 누르면 이름·날짜·글자 색·형광펜·굵게를 바꿀 수 있어요.",
                         fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else {
@@ -517,13 +518,15 @@ private fun TaskRow(
     }
 }
 
-/** 편집: 이름, 글자 색, 형광펜, 굵게 */
+/** 편집: 이름, 날짜, 글자 색, 형광펜, 굵게 */
 @Composable
 private fun TaskStyleDialog(initial: Task, onDismiss: () -> Unit) {
     var title by remember { mutableStateOf(initial.title) }
     var textColor by remember { mutableStateOf(initial.textColor) }
     var highlight by remember { mutableStateOf(initial.highlight) }
     var bold by remember { mutableStateOf(initial.bold) }
+    var date by remember { mutableStateOf(initial.date) }
+    val context = LocalContext.current
     val preview = initial.copy(title = title.ifBlank { initial.title }, textColor = textColor, highlight = highlight, bold = bold, done = false)
 
     AlertDialog(
@@ -542,6 +545,27 @@ private fun TaskStyleDialog(initial: Task, onDismiss: () -> Unit) {
                         .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
                         .padding(12.dp)
                 ) { StyledTitle(preview) }
+
+                // 날짜: 하위 할 일은 상위를 따라가므로 상위 할 일만 바꾼다
+                if (initial.isTop) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("날짜", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            "${date.year}.${date.monthValue}.${date.dayOfMonth} (${date.dayOfWeek.ko()})",
+                            fontSize = 15.sp, modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = {
+                            android.app.DatePickerDialog(
+                                context, { _, y, m, d -> date = LocalDate.of(y, m + 1, d) },
+                                date.year, date.monthValue - 1, date.dayOfMonth,
+                            ).show()
+                        }) { Text("변경") }
+                    }
+                    if (Store.childrenOf(initial.id).isNotEmpty()) {
+                        Text("하위 할 일도 함께 옮겨요.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
 
                 Text("글자 색", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 // 없음 + 글씨로 읽기 좋은 9색 → 한 줄
@@ -562,6 +586,7 @@ private fun TaskStyleDialog(initial: Task, onDismiss: () -> Unit) {
                 Store.task(initial.id)?.let {
                     Store.updateTask(it.copy(title = title.trim(), textColor = textColor, highlight = highlight, bold = bold))
                 }
+                Store.moveTask(initial.id, date)
                 onDismiss()
             }) { Text("저장") }
         },

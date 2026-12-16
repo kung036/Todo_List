@@ -545,6 +545,15 @@ object Store {
         save()
     }
 
+    /** 날짜 옮기기. 상위 할 일은 하위 할 일과 함께 옮기고, 옮긴 날의 맨 아래에 둔다 */
+    fun moveTask(id: Long, date: LocalDate) {
+        val moving = tasks.filter { it.id == id || it.parentId == id }
+        if (moving.isEmpty() || moving.first { it.id == id }.date == date) return
+        tasks.removeAll { it.id == id || it.parentId == id }
+        tasks.addAll(moving.map { it.copy(date = date) })
+        save()
+    }
+
     /** 이름·서식 변경 */
     fun updateTask(t: Task) {
         val i = tasks.indexOfFirst { it.id == t.id }
