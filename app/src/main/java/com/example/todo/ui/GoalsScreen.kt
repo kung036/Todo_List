@@ -200,7 +200,7 @@ fun GoalsScreen(
             }
             items(resting, key = { "r${it.id}" }) { g ->
                 Box(Modifier.alpha(0.55f)) {
-                    GoalCard(g, date, onOpen = { onOpenGoal(g.id) }, interactive = false)
+                    GoalCard(g, date, onOpen = { onOpenGoal(g.id) })
                 }
             }
         }
