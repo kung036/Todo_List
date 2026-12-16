@@ -136,11 +136,11 @@ fun GoalCard(
                             SquareButton(if (btnDone) "✓" else "", filled = btnDone, color = color) { Store.tap(goal, date) }
                         GoalType.COUNT -> {
                             val canMinus = if (goal.mode == ScheduleMode.TOTAL) progress > 0 else dayAmount > 0
-                            if (canMinus) SquareButton("−", filled = false, color = color, size = 34) { Store.minus(goal, date) }
+                            if (canMinus) SquareButton("−", filled = false, color = color) { Store.minus(goal, date) }
                             SquareButton(if (btnDone) "✓" else "+", filled = btnDone, color = color) { Store.tap(goal, date) }
                         }
                         GoalType.TIMER -> {
-                            SquareButton("✎", filled = false, color = color, size = 34) { showInput = true }
+                            SquareButton("✎", filled = false, color = color) { showInput = true }
                             SquareButton(if (running) "■" else "▶", filled = running || btnDone, color = color) {
                                 if (running) Store.stopTimer() else Store.startTimer(goal, date)
                             }
