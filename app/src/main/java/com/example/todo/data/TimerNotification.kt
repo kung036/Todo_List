@@ -1,6 +1,7 @@
 package com.example.todo.data
 
 import android.Manifest
+import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -11,6 +12,11 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.SystemClock
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import android.media.AudioManager
+import android.media.RingtoneManager
 import android.widget.RemoteViews
 import com.example.todo.MainActivity
 import com.example.todo.R
@@ -26,8 +32,13 @@ object TimerNotification {
     const val ACTION_RESUME = "com.example.todo.action.RESUME_TIMER"
     const val ACTION_DISMISS = "com.example.todo.action.DISMISS_TIMER"
 
+    const val ACTION_REACHED = "com.example.todo.action.TIMER_REACHED"
+    private const val DONE_CHANNEL_ID = "timer_done_v2"
+    private const val DONE_NOTIFICATION_ID = 1003
+
     /** 현재 타이머 상태에 맞춰 알림을 띄우거나 지운다 */
     fun sync(context: Context) {
+        scheduleReached(context)
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         val running = Store.goal(Store.runningGoalId)
         val goal = running ?: Store.goal(Store.pausedGoalId)
@@ -88,6 +99,88 @@ object TimerNotification {
         nm.notify(NOTIFICATION_ID, builder.build())
     }
 
+    /**
+     * 도는 타이머가 오늘 목표 시간에 닿는 순간 알람을 맞춘다 (앱이 꺼져 있어도 울리도록 AlarmManager).
+     * 멈췄거나 이미 목표를 채운 뒤 시작했으면 알람을 지운다.
+     */
+    private fun scheduleReached(context: Context) {
+        val am = context.getSystemService(AlarmManager::class.java) ?: return
+        val pi = broadcast(context, 3, ACTION_REACHED)
+        val g = Store.goal(Store.runningGoalId)
+        val remainSec = g?.let { it.goalAmount - Store.runningDayRecorded() } ?: 0L
+        if (g == null || remainSec <= 0) {
+            am.cancel(pi)
+            return
+        }
+        val at = Store.runningStartedAt() + remainSec * 1000
+        // 정확한 알람 권한이 없으면 조금 늦을 수 있는 알람으로 대신한다
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()) {
+            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+        } else {
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+        }
+    }
+
+    /** 목표 시간 도달: 알림(소리 또는 진동)을 주고, 목표 설정에 따라 타이머를 멈춰 완료로 기록한다 */
+    fun onReached(context: Context) {
+        val g = Store.goal(Store.runningGoalId) ?: return
+        // 알람이 늦거나 일찍 와도 실제로 채웠을 때만 처리
+        if (Store.runningDayRecorded() + Store.elapsedSec() < g.goalAmount - 5) {
+            scheduleReached(context)
+            return
+        }
+        // 목표에서 고른 대로: 멈춰서 완료로 기록(기본) 또는 알림만 주고 계속 진행
+        if (!g.keepRunning) Store.stopTimer()
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        if (!canPost(context)) return
+        if (nm.getNotificationChannel(DONE_CHANNEL_ID) == null) {
+            // 이전 버전의 채널(소리 고정)은 지운다
+            nm.deleteNotificationChannel("timer_done")
+            nm.createNotificationChannel(
+                NotificationChannel(DONE_CHANNEL_ID, "타이머 목표 달성", NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = "타이머가 목표 시간에 닿으면 알림 (소리 모드면 소리, 무음·진동 모드면 진동)"
+                    // 소리·진동은 휴대폰 모드를 보고 아래에서 직접 낸다
+                    setSound(null, null)
+                    enableVibration(false)
+                }
+            )
+        }
+        alert(context)
+        val openApp = PendingIntent.getActivity(
+            context, 0,
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val n = Notification.Builder(context, DONE_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_timer)
+            .setContentTitle("${g.title} 목표 달성")
+            .setContentText(
+                if (g.keepRunning) "${formatClock(g.goalAmount)} 채웠어요. 타이머는 계속 돌아요."
+                else "${formatClock(g.goalAmount)} 채웠어요. 타이머를 멈추고 완료로 기록했어요."
+            )
+            .setCategory(Notification.CATEGORY_ALARM)
+            .setAutoCancel(true)
+            .setContentIntent(openApp)
+            .build()
+        nm.notify(DONE_NOTIFICATION_ID, n)
+    }
+
+    /** 휴대폰이 소리 모드면 알림음, 무음·진동 모드면 진동 */
+    private fun alert(context: Context) {
+        val audio = context.getSystemService(AudioManager::class.java)
+        if (audio?.ringerMode == AudioManager.RINGER_MODE_NORMAL) {
+            RingtoneManager.getRingtone(context, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION))?.play()
+        } else {
+            val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                context.getSystemService(VibratorManager::class.java)?.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                context.getSystemService(Vibrator::class.java)
+            } ?: return
+            vibrator.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 400, 200, 400), -1))
+        }
+    }
+
     private fun broadcast(context: Context, code: Int, action: String): PendingIntent =
         PendingIntent.getBroadcast(
             context, code,
@@ -111,7 +204,7 @@ object TimerNotification {
     }
 }
 
-/** 알림의 멈춤·재생 버튼, 멈춘 알림을 밀어서 지웠을 때 */
+/** 알림의 멈춤·재생 버튼, 멈춘 알림을 밀어서 지웠을 때, 목표 시간에 닿았을 때 */
 class TimerActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         Store.init(context.applicationContext)
@@ -119,6 +212,7 @@ class TimerActionReceiver : BroadcastReceiver() {
             TimerNotification.ACTION_PAUSE -> Store.pauseTimer()
             TimerNotification.ACTION_RESUME -> Store.resumeTimer()
             TimerNotification.ACTION_DISMISS -> Store.dismissPaused()
+            TimerNotification.ACTION_REACHED -> TimerNotification.onReached(context)
         }
     }
 }

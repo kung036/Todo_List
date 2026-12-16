@@ -6,6 +6,10 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <!-- Android 16+: 상태바 칩·잠금화면 실시간 알림 -->
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS"/>
+    <!-- 타이머가 목표 시간에 닿는 순간 정확히 알리기 (Android 13+ 자동 허용) -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>
+    <!-- 무음·진동 모드에서 타이머 목표 달성을 진동으로 알리기 -->
+    <uses-permission android:name="android.permission.VIBRATE"/>
 
     <application
             android:allowBackup="true"

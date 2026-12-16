@@ -690,6 +690,7 @@ object Store {
                     put("color", g.colorIndex)
                     put("icon", g.icon)
                     if (g.ownStyle) put("ownStyle", true)
+                    if (g.keepRunning) put("keepRunning", true)
                     put("type", g.type.name)
                     put("period", g.period.name)
                     put("target", g.target)
@@ -831,6 +832,7 @@ object Store {
                             createdAt = LocalDate.parse(o.getString("created")),
                             custom = o.optJSONObject("custom")?.let(::customFromJson),
                             ownStyle = o.optBoolean("ownStyle"),
+                            keepRunning = o.optBoolean("keepRunning"),
                         )
                     )
                 }

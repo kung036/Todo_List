@@ -104,6 +104,7 @@ fun GoalEditScreen(goalId: Long?, onClose: () -> Unit) {
     // 카테고리를 고르면 색·아이콘은 카테고리를 따른다 (카테고리 아이콘이 '없음'이면 아이콘만 직접 고름)
     // '직접 고르기'를 체크하면 카테고리가 있어도 직접 정한다
     var ownStyle by rememberSaveable { mutableStateOf(existing?.ownStyle ?: false) }
+    var keepRunning by rememberSaveable { mutableStateOf(existing?.keepRunning ?: false) }
     val selCat = Store.category(categoryId)?.takeIf { !it.builtin }
     val followCat = selCat != null && !ownStyle
     val colorLocked = followCat
@@ -149,6 +150,7 @@ fun GoalEditScreen(goalId: Long?, onClose: () -> Unit) {
         categoryId = categoryId.takeIf { id -> Store.category(id)?.builtin == false } ?: 0L,
         createdAt = existing?.createdAt ?: LocalDate.now(),
         ownStyle = selCat != null && ownStyle,
+        keepRunning = type == GoalType.TIMER && keepRunning,
     )
 
     Column(
@@ -339,6 +341,17 @@ fun GoalEditScreen(goalId: Long?, onClose: () -> Unit) {
                     ChipRow(
                         listOf("10", "30", "60", "90", "120"), targetText,
                         { "${it}분" }, { targetText = it }, color = color,
+                    )
+                    Label("목표 시간이 되면")
+                    // 어느 쪽이든 달성 알림은 온다
+                    ChipRow(
+                        listOf(false, true), keepRunning,
+                        { if (it) "계속 진행" else "타이머 멈추기" }, { keepRunning = it }, color = color,
+                    )
+                    Text(
+                        if (keepRunning) "알림만 오고 타이머는 계속 돌아요. 멈출 때 기록돼요."
+                        else "알림이 오고 타이머가 멈춰 완료로 기록돼요.",
+                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 GoalType.VALUE, GoalType.CHALLENGE -> {

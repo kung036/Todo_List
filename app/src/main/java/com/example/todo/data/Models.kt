@@ -284,6 +284,8 @@ data class Goal(
     val custom: CustomCycle? = null,
     /** 카테고리가 있어도 색·아이콘을 직접 정함 (카테고리 수정에 따라가지 않음) */
     val ownStyle: Boolean = false,
+    /** 타이머: 목표 시간이 되어도 멈추지 않고 계속 잰다 (기본은 멈춤) */
+    val keepRunning: Boolean = false,
 ) {
     /** 실제로 쓰는 반복 주기 */
     val cycle: Cycle get() = custom ?: period
