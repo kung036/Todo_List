@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.todo.data.CustomKind
 import com.example.todo.data.Goal
+import com.example.todo.data.formatDuration
 import com.example.todo.data.GoalType
 import com.example.todo.data.Period
 import com.example.todo.data.ScheduleMode
@@ -337,10 +338,24 @@ fun GoalEditScreen(goalId: Long?, onClose: () -> Unit) {
                 }
                 GoalType.TIMER -> {
                     Label("$targetWord 목표 시간")
-                    NumberField(targetText, { targetText = it }, "분")
+                    // 시간·분 두 칸 (저장은 분 단위)
+                    val mins = targetText.toLongOrNull() ?: 0L
+                    Row {
+                        Box(Modifier.weight(1f)) {
+                            NumberField(if (mins >= 60) (mins / 60).toString() else "", { h ->
+                                targetText = ((h.toLongOrNull() ?: 0L).coerceAtMost(99) * 60 + mins % 60).toString()
+                            }, "시간")
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Box(Modifier.weight(1f)) {
+                            NumberField(if (mins % 60 > 0) (mins % 60).toString() else "", { m ->
+                                targetText = (mins / 60 * 60 + (m.toLongOrNull() ?: 0L).coerceAtMost(59)).toString()
+                            }, "분")
+                        }
+                    }
                     ChipRow(
                         listOf("10", "30", "60", "90", "120"), targetText,
-                        { "${it}분" }, { targetText = it }, color = color,
+                        { formatDuration(it.toLong() * 60) }, { targetText = it }, color = color,
                     )
                     Label("목표 시간이 되면")
                     // 어느 쪽이든 달성 알림은 온다
@@ -355,7 +370,12 @@ fun GoalEditScreen(goalId: Long?, onClose: () -> Unit) {
                     )
                 }
                 GoalType.VALUE, GoalType.CHALLENGE -> {
-                    Label(if (type == GoalType.CHALLENGE) "최종 목표치 (누적)" else "$targetWord 목표치")
+                    // 제목 줄도 칸과 같은 비율로 나눠 '단위'가 오른쪽 칸 바로 위에 오게
+                    Row {
+                        Box(Modifier.weight(2f)) { Label(if (type == GoalType.CHALLENGE) "최종 목표치 (누적)" else "$targetWord 목표치") }
+                        Spacer(Modifier.width(8.dp))
+                        Box(Modifier.weight(1f)) { Label("단위") }
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.weight(2f)) { NumberField(targetText, { targetText = it }, unit) }
                         Spacer(Modifier.width(8.dp))
@@ -363,7 +383,7 @@ fun GoalEditScreen(goalId: Long?, onClose: () -> Unit) {
                             value = unit,
                             onValueChange = { unit = it.take(6) },
                             modifier = Modifier.weight(1f),
-                            label = { Text("단위") },
+                            placeholder = { Text("예: 보") },
                             singleLine = true,
                             shape = RoundedCornerShape(14.dp),
                         )

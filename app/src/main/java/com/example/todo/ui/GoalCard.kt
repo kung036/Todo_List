@@ -189,11 +189,20 @@ fun AmountDialog(goal: Goal, date: LocalDate, onDismiss: () -> Unit) {
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(goal.title) },
+        // 주기·목표는 제목 줄 오른쪽 끝에
+        title = {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(goal.title, Modifier.weight(1f))
+                Text(
+                    "${goal.scheduleLabel()} · ${goal.targetLabel()}",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp,
+                )
+            }
+        },
         text = {
             Column {
                 Text(
-                    "${goal.scheduleLabel()} · ${goal.targetLabel()}\n진행: ${Store.progressLabel(goal, date)}",
+                    "진행: ${Store.progressLabel(goal, date)}",
                     color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp,
                 )
                 Text(
@@ -202,6 +211,7 @@ fun AmountDialog(goal: Goal, date: LocalDate, onDismiss: () -> Unit) {
                 )
                 Spacer(Modifier.height(12.dp))
                 OutlinedTextField(
+                    modifier = Modifier.fillMaxWidth(),
                     value = text,
                     onValueChange = { v ->
                         text = if (isTimer) {
