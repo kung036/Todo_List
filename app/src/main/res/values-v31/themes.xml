@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 앱 시작 화면(Android 12+): 아이콘을 흰색 원 위에 띄워 검정 테두리가 어두운 배경에 묻히지 않게 -->
+    <style name="Theme.Todo_List" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowSplashScreenIconBackgroundColor">#FFFFFFFF</item>
+    </style>
+</resources>

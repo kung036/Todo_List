@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 다크 모드 + 앱 시작 화면: 아이콘은 흰색 원 위에 -->
+    <style name="Theme.Todo_List" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowSplashScreenIconBackgroundColor">#FFFFFFFF</item>
+    </style>
+</resources>
