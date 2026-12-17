@@ -76,6 +76,7 @@ object TimerNotification {
                 setTextViewText(R.id.chronometer, "${formatClock(Store.pausedDayRecorded())} / $goalClock")
             }
             setImageViewResource(R.id.toggle, if (isRunning) R.drawable.ic_notif_pause else R.drawable.ic_notif_play)
+            setInt(R.id.toggle, "setColorFilter", iconTint(context))
             setContentDescription(R.id.toggle, if (isRunning) "멈춤" else "재생")
             setOnClickPendingIntent(R.id.toggle, toggle)
         }
@@ -163,6 +164,16 @@ object TimerNotification {
             .setContentIntent(openApp)
             .build()
         nm.notify(DONE_NOTIFICATION_ID, n)
+    }
+
+    /**
+     * 알림 버튼 아이콘 색. 알림 배경은 휴대폰 다크 모드를 따르지만 아이콘은 앱 테마(라이트)를 따라
+     * 다크 모드에서 검정으로 묻히므로, 휴대폰 모드를 보고 직접 칠한다
+     */
+    fun iconTint(context: Context): Int {
+        val night = (context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        return if (night) 0xFFFFFFFF.toInt() else 0xDE000000.toInt()
     }
 
     /** 휴대폰이 소리 모드면 알림음, 무음·진동 모드면 진동 */

@@ -107,6 +107,7 @@ object TodayNotification {
                 fun bind(id: Int, b: Btn) {
                     setViewVisibility(id, View.VISIBLE)
                     setImageViewResource(id, b.icon)
+                    setInt(id, "setColorFilter", TimerNotification.iconTint(context))
                     setContentDescription(id, b.desc)
                     setOnClickPendingIntent(id, b.intent)
                 }
