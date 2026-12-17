@@ -1,5 +1,7 @@
 package com.example.todo.data
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.MonthDay
@@ -39,10 +41,10 @@ enum class Period(
     HALF_YEAR("반년", "반기", "이번 반기", "지난 반기"),
     YEARLY("매년", "년", "올해", "작년");
 
-    /** d 가 속한 기간의 시작일 (주는 일요일 시작) */
+    /** d 가 속한 기간의 시작일 (주는 설정의 시작 요일부터) */
     override fun start(d: LocalDate): LocalDate = when (this) {
         DAILY -> d
-        WEEKLY -> d.minusDays((d.dayOfWeek.value % 7).toLong())
+        WEEKLY -> d.minusDays(WeekStart.offset(d.dayOfWeek).toLong())
         MONTHLY -> d.withDayOfMonth(1)
         HALF_YEAR -> LocalDate.of(d.year, if (d.monthValue <= 6) 1 else 7, 1)
         YEARLY -> LocalDate.of(d.year, 1, 1)
@@ -340,7 +342,7 @@ data class Goal(
     }
 
     /** 일요일부터 정렬 */
-    fun sortedWeekdays(): List<Int> = weekdays.sortedBy { it % 7 }
+    fun sortedWeekdays(): List<Int> = weekdays.sortedBy { WeekStart.offset(DayOfWeek.of(it)) }
 
     /** 기록값 표시 */
     fun fmt(v: Long): String = when (type) {
@@ -422,4 +424,15 @@ enum class ThemeMode(val label: String, val desc: String) {
     SYSTEM("시스템 설정 따르기", "휴대폰의 다크 모드 설정에 맞춰요"),
     LIGHT("라이트 모드", "항상 밝은 화면"),
     DARK("다크 모드", "항상 어두운 화면"),
+}
+
+/** 한 주의 시작 요일 (설정). 화면에서 읽으면 바뀔 때 다시 그려진다 */
+object WeekStart {
+    var monday by androidx.compose.runtime.mutableStateOf(true)
+
+    /** 주 시작일로부터 며칠째인가 (0~6) */
+    fun offset(d: DayOfWeek): Int = if (monday) d.value - 1 else d.value % 7
+
+    /** 주 시작부터 차례대로 7개 요일 */
+    fun days(): List<DayOfWeek> = (0..6).map { if (monday) DayOfWeek.of(it + 1) else DayOfWeek.of(if (it == 0) 7 else it) }
 }

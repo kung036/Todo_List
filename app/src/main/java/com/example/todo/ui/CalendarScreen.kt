@@ -43,7 +43,7 @@ fun CalendarScreen(
     val today = LocalDate.now()
     val monthStart = date.withDayOfMonth(1)
     val gridStart = Period.WEEKLY.start(monthStart)
-    val rows = ((monthStart.dayOfWeek.value % 7) + monthStart.lengthOfMonth() + 6) / 7
+    val rows = (com.example.todo.data.WeekStart.offset(monthStart.dayOfWeek) + monthStart.lengthOfMonth() + 6) / 7
     val primary = MaterialTheme.colorScheme.primary
     val goals = Store.goals.filter { it.scheduledOn(date) }.sortedBy { it.period.ordinal }
     val dayTasks = Store.tasksOn(date)
@@ -79,12 +79,12 @@ fun CalendarScreen(
                 }
                 Spacer(Modifier.height(8.dp))
                 Row {
-                    "일월화수목금토".forEachIndexed { i, c ->
+                    com.example.todo.data.WeekStart.days().forEach { dw ->
                         Text(
-                            "$c", modifier = Modifier.weight(1f), textAlign = TextAlign.Center, fontSize = 12.sp,
-                            color = when (i) {
-                                0 -> Color(0xFFD9534F)
-                                6 -> Color(0xFF6F9CEB)
+                            dw.ko(), modifier = Modifier.weight(1f), textAlign = TextAlign.Center, fontSize = 12.sp,
+                            color = when (dw) {
+                                java.time.DayOfWeek.SUNDAY -> Color(0xFFD9534F)
+                                java.time.DayOfWeek.SATURDAY -> Color(0xFF6F9CEB)
                                 else -> MaterialTheme.colorScheme.onSurfaceVariant
                             },
                         )

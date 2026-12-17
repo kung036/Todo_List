@@ -30,6 +30,13 @@ object Store {
     private val records = mutableStateMapOf<Long, Map<LocalDate, Long>>()
 
     // 실행 중인 타이머 (하나만)
+    /** 한 주의 시작 요일 (기본 월요일) */
+    fun setWeekStartMonday(on: Boolean) {
+        if (WeekStart.monday == on) return
+        WeekStart.monday = on
+        save()
+    }
+
     /** 화면 모드 (설정) */
     var themeMode by mutableStateOf(ThemeMode.SYSTEM); private set
 
@@ -733,6 +740,7 @@ object Store {
             }
         })
         if (themeMode != ThemeMode.SYSTEM) root.put("theme", themeMode.name)
+        if (!WeekStart.monday) root.put("weekStartSunday", true)
         if (!todayNotif) root.put("todayNotif", false)
         root.put("records", JSONObject().apply {
             records.forEach { (id, days) ->
@@ -914,6 +922,7 @@ object Store {
                 tmp.forEach { (id, m) -> records[id] = m }
             }
             themeMode = root.optString("theme", "").let { n -> ThemeMode.entries.firstOrNull { it.name == n } } ?: ThemeMode.SYSTEM
+            WeekStart.monday = !root.optBoolean("weekStartSunday", false)
             todayNotif = root.optBoolean("todayNotif", true)
             root.optJSONObject("timer")?.let { t ->
                 runningGoalId = t.getLong("goal")

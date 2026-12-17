@@ -290,7 +290,7 @@ fun GoalEditScreen(goalId: Long?, onClose: () -> Unit) {
                     }
                     1 -> {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            listOf(7, 1, 2, 3, 4, 5, 6).forEach { v ->
+                            com.example.todo.data.WeekStart.days().map { it.value }.forEach { v ->
                                 val on = v in weekdays
                                 Box(
                                     Modifier

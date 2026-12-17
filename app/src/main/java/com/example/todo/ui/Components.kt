@@ -175,8 +175,8 @@ fun WeekStrip(selected: LocalDate, onSelect: (LocalDate) -> Unit) {
                         fontSize = 12.sp,
                         color = when {
                             isSel -> Color.White
-                            i == 0 -> Color(0xFFD9534F)
-                            i == 6 -> Color(0xFF6F9CEB)
+                            d.dayOfWeek == java.time.DayOfWeek.SUNDAY -> Color(0xFFD9534F)
+                            d.dayOfWeek == java.time.DayOfWeek.SATURDAY -> Color(0xFF6F9CEB)
                             else -> MaterialTheme.colorScheme.onSurfaceVariant
                         },
                     )
@@ -255,7 +255,7 @@ private fun GrassGridBody(
     Row {
         // 요일 라벨
         Column(Modifier.padding(top = labelH, end = 4.dp)) {
-            listOf("일", "", "화", "", "목", "", "토").forEach {
+            com.example.todo.data.WeekStart.days().mapIndexed { i, d -> if (i % 2 == 0) d.ko() else "" }.forEach {
                 Box(Modifier.height(step), contentAlignment = Alignment.CenterStart) {
                     Text(it, fontSize = 10.sp, color = labelColor)
                 }

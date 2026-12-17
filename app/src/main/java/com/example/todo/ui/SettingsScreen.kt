@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
@@ -112,6 +113,37 @@ fun SettingsScreen(onClose: () -> Unit) {
                             Store.setTheme(if (dark) ThemeMode.LIGHT else ThemeMode.DARK)
                         }
                     }
+                }
+            }
+
+            Text(
+                "날짜", fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 4.dp, top = 8.dp),
+            )
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surface,
+                shadowElevation = 1.dp,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("한 주의 시작", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "주간 목표·달력·잔디의 주 구분",
+                            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    ChipRow(
+                        listOf(true, false), com.example.todo.data.WeekStart.monday,
+                        { if (it) "월요일" else "일요일" }, { Store.setWeekStartMonday(it) },
+                        // ChipRow 는 가로를 꽉 채우므로 칩 너비만큼만 차지하게 해 오른쪽 끝에 붙인다
+                        modifier = Modifier.width(IntrinsicSize.Max),
+                    )
                 }
             }
 
