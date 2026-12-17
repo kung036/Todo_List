@@ -83,7 +83,6 @@ fun GoalCard(
         append(goal.scheduleLabel())
         append(" · ")
         append(goal.targetLabel())
-        if (!goal.isChallenge && !goal.isPerDay) append(" · ").append(goal.cycle.rangeLabel(date))
     }
 
     Surface(
